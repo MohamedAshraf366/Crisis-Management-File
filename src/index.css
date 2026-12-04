@@ -3,9 +3,8 @@
 @tailwind utilities;
 
 body {
-  /* Soft cream wash — deeper toward the bottom so white cards have depth. */
-  background: linear-gradient(180deg, #fcf6d9 0%, #f9efcb 55%, #f6e8bc 100%);
-  background-attachment: fixed;
+  /* Soft neutral off-white — easy on the eyes, no yellow wash. */
+  background: #f7f6f2;
   color: #1e293b;
   -webkit-font-smoothing: antialiased;
 }

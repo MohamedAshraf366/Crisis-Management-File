@@ -552,7 +552,7 @@ export default function App() {
               </div>
             </div>
             {error && (
-              <div className="mt-4 flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3">
+              <div className="mt-4 flex items-start gap-2 text-sm text-skdeep bg-skywash border border-skyblue/40 rounded-xl p-3">
                 <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -621,7 +621,7 @@ export default function App() {
             <p className="text-lg font-bold tracking-tight text-slate-900">
               اسم المحطة داخل القالب (يُستبدل بالاسم الجديد)
             </p>
-            <span className="text-xs font-mono font-semibold text-burntdeep bg-[#FBEEDC] border border-sand/70 rounded-full px-3 py-1">
+            <span className="text-xs font-mono font-semibold text-burntdeep bg-[#F1EFEA] border border-sand/70 rounded-full px-3 py-1">
               {exportFileName}
             </span>
           </div>
@@ -680,7 +680,7 @@ export default function App() {
 
       {parsed.unknownServices.length > 0 && (
         <div className="max-w-7xl mx-auto px-6 mt-4">
-          <div className="flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3">
+          <div className="flex items-start gap-2 text-sm text-skdeep bg-skywash border border-skyblue/40 rounded-xl p-3">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>
               Couldn&apos;t recognize the capacity of {parsed.unknownServices.length} service type
@@ -693,7 +693,7 @@ export default function App() {
 
       {unassignedNames.length > 0 && (
         <div className="max-w-7xl mx-auto px-6 mt-4">
-          <div className="flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3 shadow-tile">
+          <div className="flex items-start gap-2 text-sm text-skdeep bg-skywash border border-skyblue/40 rounded-xl p-3 shadow-tile">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>
               {unassignedNames.length} customer{unassignedNames.length > 1 ? "s" : ""} could not be
@@ -1040,7 +1040,7 @@ function CategoryRow({
       <div className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center">
         <div className="col-span-4 flex items-center gap-2 min-w-0">
           {cat.group && (
-            <span className="text-xs font-medium text-burntdeep bg-[#FBEEDC] border border-sand/70 rounded px-1.5 py-0.5 flex-shrink-0">
+            <span className="text-xs font-medium text-burntdeep bg-[#F1EFEA] border border-sand/70 rounded px-1.5 py-0.5 flex-shrink-0">
               {cat.group}
             </span>
           )}
