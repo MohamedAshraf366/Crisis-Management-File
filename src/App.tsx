@@ -478,21 +478,21 @@ export default function App() {
   // -------------------------------------------------------------------------
   if (!parsed) {
     return (
-      <div className="min-h-screen bg-cream flex flex-col">
+      <div className="min-h-screen flex flex-col">
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-3xl">
             <div className="flex items-center gap-4 mb-8">
-              <div className="h-12 w-12 rounded-xl bg-burnt shadow-tile flex items-center justify-center">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-burnt to-burntdeep shadow-lg shadow-burnt/30 ring-1 ring-white/40 flex items-center justify-center">
                 <Cable className="h-6 w-6 text-cream" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-slate-900">Crisis Management File</h1>
+                <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Crisis Management File</h1>
                 <p className="text-sm text-slate-500">
                   Turn Shelves + Impacted Services workbooks into the crisis PowerPoint
                 </p>
               </div>
             </div>
-            <div className="h-1 w-full rounded-full bg-gradient-to-r from-burnt via-sand to-skyblue mb-8" />
+            <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-burnt via-sand to-skyblue mb-8" />
 
             <div className="space-y-4">
               <UploadCard
@@ -528,9 +528,9 @@ export default function App() {
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={onDropFile}
-                className="border border-dashed border-sand rounded-xl bg-white p-8 text-center shadow-card hover:border-burnt transition-colors"
+                className="border-2 border-dashed border-sand/80 rounded-2xl bg-chipcream p-8 text-center shadow-card hover:border-burnt/60 hover:bg-card transition-colors"
               >
-                <Upload className="h-8 w-8 text-slate-400 mx-auto mb-4" />
+                <span className="h-14 w-14 rounded-full bg-skywash border border-skyblue/40 flex items-center justify-center mx-auto mb-4"><Upload className="h-6 w-6 text-skdeep" /></span>
                 <p className="text-slate-700 font-medium mb-1">Drop the Impacted Services workbook here</p>
                 <p className="text-sm text-slate-500 mb-1">TETX100 - Impacted Services (with Details)</p>
                 <p className="text-sm text-slate-500 mb-6">
@@ -538,7 +538,7 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-2 bg-burnt text-white text-sm font-medium rounded hover:opacity-90 transition-opacity"
+                  className="px-5 py-2.5 bg-burnt text-white text-sm font-semibold rounded-lg shadow-md shadow-burnt/30 hover:bg-burntdeep transition-colors"
                 >
                   Choose file
                 </button>
@@ -552,7 +552,7 @@ export default function App() {
               </div>
             </div>
             {error && (
-              <div className="mt-4 flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+              <div className="mt-4 flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3">
                 <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -567,29 +567,30 @@ export default function App() {
   // Main dashboard
   // -------------------------------------------------------------------------
   return (
-    <div className="min-h-screen bg-cream">
-      <div className="bg-white border-b border-sand shadow-tile">
+    <div className="min-h-screen">
+      <div className="h-1 bg-gradient-to-r from-burnt via-sand to-skyblue" />
+      <div className="bg-card/90 backdrop-blur border-b border-sandline shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-burnt shadow-tile flex items-center justify-center flex-shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-burnt to-burntdeep shadow-md shadow-burnt/30 ring-1 ring-white/40 flex items-center justify-center flex-shrink-0">
               <Cable className="h-5 w-5 text-cream" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Crisis Management File</h1>
+              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Crisis Management File</h1>
               <p className="text-xs text-slate-500">{fileName}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={resetAll}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm text-slate-600 hover:text-slate-900 border border-sand rounded hover:bg-cream transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 bg-card border border-sandline rounded-lg shadow-sm hover:border-sand hover:bg-cream transition-colors"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset to default
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm text-slate-600 hover:text-slate-900 border border-sand rounded hover:bg-cream transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 bg-card border border-sandline rounded-lg shadow-sm hover:border-sand hover:bg-cream transition-colors"
             >
               <Upload className="h-3.5 w-3.5" />
               Replace file
@@ -603,7 +604,7 @@ export default function App() {
             />
             <button
               onClick={exportWorkbook}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm text-white bg-burnt hover:opacity-90 rounded-lg shadow-tile transition-opacity"
+              className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-burnt hover:bg-burntdeep rounded-lg shadow-md shadow-burnt/30 transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
               Export summary
@@ -614,12 +615,13 @@ export default function App() {
 
       {/* Station name + export — at the top */}
       <div className="max-w-7xl mx-auto px-6 pt-5">
-        <div className="bg-white border border-sand rounded-xl p-5 shadow-card">
+        <div className="bg-card border border-sandline rounded-2xl p-5 sm:p-6 shadow-card overflow-hidden">
+          <div className="h-1.5 bg-gradient-to-r from-burnt via-sand to-skyblue rounded-full mb-4" />
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-            <p className="text-base font-semibold text-slate-900">
+            <p className="text-lg font-bold tracking-tight text-slate-900">
               اسم المحطة داخل القالب (يُستبدل بالاسم الجديد)
             </p>
-            <span className="text-xs font-mono font-semibold text-burnt bg-cream border border-sand rounded-full px-3 py-1">
+            <span className="text-xs font-mono font-semibold text-burntdeep bg-[#FBEEDC] border border-sand/70 rounded-full px-3 py-1">
               {exportFileName}
             </span>
           </div>
@@ -634,7 +636,7 @@ export default function App() {
               <input
                 value={templateStationName}
                 onChange={(e) => setTemplateStationName(e.target.value)}
-                className="px-2 py-1.5 text-sm border border-sand rounded focus:outline-none focus:ring-1 focus:ring-burnt"
+                className="px-2.5 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
               />
             </label>
             <label className="text-xs text-slate-500">
@@ -643,13 +645,13 @@ export default function App() {
                 value={ringsInput}
                 onChange={(e) => setRingsInput(e.target.value.replace(/[^0-9]/g, ""))}
                 placeholder="—"
-                className="w-24 px-2 py-1.5 text-sm border border-sand rounded focus:outline-none focus:ring-1 focus:ring-burnt"
+                className="w-24 px-2.5 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
               />
             </label>
             <button
               onClick={exportPowerPoint}
               disabled={!canExportPptx || exporting}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-burnt hover:opacity-90 rounded transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-burnt hover:bg-burntdeep rounded-lg shadow-md shadow-burnt/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Presentation className="h-3.5 w-3.5" />
               {exporting ? "Exporting…" : `تصدير ${exportFileName}`}
@@ -678,7 +680,7 @@ export default function App() {
 
       {parsed.unknownServices.length > 0 && (
         <div className="max-w-7xl mx-auto px-6 mt-4">
-          <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+          <div className="flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>
               Couldn&apos;t recognize the capacity of {parsed.unknownServices.length} service type
@@ -691,7 +693,7 @@ export default function App() {
 
       {unassignedNames.length > 0 && (
         <div className="max-w-7xl mx-auto px-6 mt-4">
-          <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 shadow-tile">
+          <div className="flex items-start gap-2 text-sm text-[#7A5410] bg-[#FFF8E6] border border-[#EFD9A7] rounded-xl p-3 shadow-tile">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>
               {unassignedNames.length} customer{unassignedNames.length > 1 ? "s" : ""} could not be
@@ -707,17 +709,17 @@ export default function App() {
       <div className="max-w-7xl mx-auto px-6 py-4 grid grid-cols-3 gap-6">
         <div className="col-span-2">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-base font-semibold text-slate-900">Impacted services by customer</p>
+            <p className="text-lg font-bold tracking-tight text-slate-900">Impacted services by customer</p>
             <button
               onClick={copyTable}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 border border-sand rounded-lg bg-white shadow-tile hover:bg-cream transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 border border-sandline rounded-lg bg-card shadow-sm hover:bg-skywash hover:border-skyblue/60 transition-colors"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-burnt" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-burntdeep" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied!" : "Copy table"}
             </button>
           </div>
-          <div className="bg-white border border-sand rounded-xl overflow-hidden shadow-card">
-            <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-skyblue/40 border-b border-sand text-xs font-medium text-slate-600">
+          <div className="bg-card border border-sandline rounded-2xl overflow-hidden shadow-card">
+            <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-skywash border-b border-skyblue/40 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
               <div className="col-span-4">Customer</div>
               <div className="col-span-2 text-right">Circuits</div>
               <div className="col-span-2 text-right">Capacity</div>
@@ -740,7 +742,7 @@ export default function App() {
                 }}
               />
             ))}
-            <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-skyblue/40 border-t border-sand text-sm font-semibold text-slate-900">
+            <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-skywash border-t-2 border-skyblue/50 text-sm font-semibold text-slate-900">
               <div className="col-span-4">Total</div>
               <div className="col-span-2 text-right font-mono">{fmtNum(grandTotalCount)}</div>
               <div className="col-span-2 text-right font-mono">{fmtCap(grandTotalCap)}</div>
@@ -752,7 +754,7 @@ export default function App() {
 
         {/* Unassigned pool — sticky so it stays in view while the page scrolls */}
         <div
-          className="bg-white border border-sand rounded-xl overflow-hidden shadow-card sticky top-4 self-start"
+          className="bg-card border border-sandline rounded-2xl overflow-hidden shadow-card sticky top-4 self-start"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -760,15 +762,15 @@ export default function App() {
             if (name) moveCustomer(name, UNASSIGNED);
           }}
         >
-          <div className="px-4 py-3 bg-skyblue/40 border-b border-sand">
-            <p className="text-sm font-medium text-slate-900 mb-2">Unassigned customers</p>
+          <div className="px-4 py-3 bg-skywash border-b border-skyblue/40">
+            <p className="text-sm font-semibold text-slate-900 mb-2">Unassigned customers</p>
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter"
-                className="w-full pl-8 pr-2 py-1.5 text-sm border border-sand rounded focus:outline-none focus:ring-1 focus:ring-burnt"
+                className="w-full pl-8 pr-2 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
               />
             </div>
           </div>
@@ -788,9 +790,9 @@ export default function App() {
       {/* Circuit impact summary — at the very end, after the table */}
       {circuitSummary && (
         <div className="max-w-7xl mx-auto px-6 pb-10">
-          <div className="bg-white border border-sand rounded-xl p-5 shadow-card">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-base font-semibold text-slate-900">Circuit impact summary</p>
+          <div className="bg-card border border-sandline rounded-2xl p-5 sm:p-6 shadow-card">
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-lg font-bold tracking-tight text-slate-900">Circuit impact summary</p>
               {!circuitSummary.summaryFound && (
                 <span className="text-xs text-slate-400">
                   No Summary tab found — Pass-through/Back-to-Back totals unavailable
@@ -822,19 +824,22 @@ export default function App() {
                 label="Affected circuits"
                 value={fmtNum(circuitSummary.affectedCircuits)}
                 sublabel={`${fmtCap(circuitSummary.affectedCircuitsCap)} Gbps · ${fmtPct(circuitSummary.affectedCircuitsPct)}`}
-                accent
+                accent="burnt"
               />
               <SummaryCard
                 label="Passing-Through Protected Circuits"
                 value={fmtNum(circuitSummary.passThroughProtectedOnly)}
+                accent="sky"
               />
               <SummaryCard
                 label="Passing-Through ASON Protected Circuits"
                 value={fmtNum(circuitSummary.passThroughAsonOnly)}
+                accent="sky"
               />
               <SummaryCard
                 label="Protected service (both, combined)"
                 value={fmtNum(circuitSummary.protectedService)}
+                accent="sky"
               />
             </div>
             <p className="text-xs text-slate-400 mt-3">
@@ -849,7 +854,7 @@ export default function App() {
             <SummaryCard
               label="Unassigned"
               value={fmtNum(unassignedNames.length)}
-              accent={unassignedNames.length > 0}
+              accent={unassignedNames.length > 0 ? "burnt" : undefined}
             />
           </div>
         </div>
@@ -874,10 +879,10 @@ function UploadCard({
   onClear?: () => void;
 }) {
   return (
-    <div className="border border-sand rounded-xl bg-white p-4 shadow-card">
+    <div className="border border-sandline rounded-2xl bg-card p-5 shadow-card hover:shadow-lg hover:border-sand transition-shadow">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <FileSpreadsheet className="h-4 w-4 text-burnt flex-shrink-0" />
+          <span className="h-8 w-8 rounded-lg bg-skywash border border-skyblue/40 flex items-center justify-center flex-shrink-0"><FileSpreadsheet className="h-4 w-4 text-skdeep" /></span>
           <div className="min-w-0">
             <p className="text-sm font-medium text-slate-800 truncate">{title}</p>
             <p className="text-xs text-slate-500">{code}</p>
@@ -893,14 +898,14 @@ function UploadCard({
             <button
               onClick={onClear}
               title="Delete saved file"
-              className="p-1.5 text-slate-400 hover:text-red-600 border border-sand rounded"
+              className="p-1.5 text-slate-400 hover:text-red-600 bg-white border border-sandline rounded-lg hover:border-red-200 transition-colors"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
           <button
             onClick={onPick}
-            className="px-3 py-1.5 text-sm text-white bg-burnt rounded hover:opacity-90 transition-opacity"
+            className="px-3.5 py-1.5 text-sm font-medium text-white bg-burnt rounded-lg shadow-sm shadow-burnt/30 hover:bg-burntdeep transition-colors"
           >
             {fileName ? "Replace" : "Upload"}
           </button>
@@ -920,16 +925,26 @@ function SummaryCard({
   label: string;
   value: string;
   sublabel?: string;
-  accent?: boolean;
+  accent?: "burnt" | "sky";
 }) {
   return (
     <div
-      className={`bg-white border border-sand rounded-xl px-4 py-3 shadow-tile ${
-        accent ? "border-l-4 border-l-burnt" : ""
+      className={`rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card hover:-translate-y-0.5 transition-all ${
+        accent === "burnt"
+          ? "bg-[#FFF3E6] border border-burnt/30 border-l-4 border-l-burnt"
+          : accent === "sky"
+            ? "bg-[#F2F8FB] border border-skyblue/40 border-l-4 border-l-skyblue"
+            : "bg-white border border-sandline"
       }`}
     >
-      <p className="text-xs text-slate-500 mb-1">{label}</p>
-      <p className={`text-lg font-mono font-semibold ${accent ? "text-burnt" : "text-slate-900"}`}>{value}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{label}</p>
+      <p
+        className={`text-xl font-mono font-bold ${
+          accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
+        }`}
+      >
+        {value}
+      </p>
       {sublabel && <p className="text-xs font-mono text-slate-400 mt-0.5">{sublabel}</p>}
     </div>
   );
@@ -946,7 +961,7 @@ function StatTile({
 }) {
   return (
     <div
-      className={`bg-white border border-sand rounded-xl px-4 py-3 shadow-tile ${
+      className={`bg-card border border-sandline rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card transition-shadow ${
         accent === "burnt"
           ? "border-l-4 border-l-burnt"
           : accent === "sky"
@@ -954,8 +969,12 @@ function StatTile({
             : ""
       }`}
     >
-      <p className="text-xs text-slate-500 mb-1">{label}</p>
-      <p className={`text-2xl font-mono font-bold ${accent === "burnt" ? "text-burnt" : "text-slate-900"}`}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{label}</p>
+      <p
+        className={`text-3xl font-mono font-extrabold ${
+          accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
+        }`}
+      >
         {value}
       </p>
     </div>
@@ -976,7 +995,7 @@ function CustomerChip({ name, stats }: { name: string; stats: StatsMap }) {
         e.dataTransfer.effectAllowed = "move";
       }}
       title={`${name} — ${tooltip || "no circuits"}`}
-      className="flex items-center gap-1.5 pl-2 pr-2.5 py-1 bg-cream border border-sand rounded cursor-grab active:cursor-grabbing hover:border-burnt hover:bg-skyblue/30 transition-colors"
+      className="flex items-center gap-1.5 pl-2 pr-2.5 py-1 bg-chipcream border border-sand/70 rounded-lg cursor-grab active:cursor-grabbing hover:border-burnt/60 hover:bg-skywash transition-colors"
     >
       <GripVertical className="h-3 w-3 text-slate-400 flex-shrink-0" />
       <span className="text-xs text-slate-800 whitespace-nowrap">{name}</span>
@@ -1016,12 +1035,12 @@ function CategoryRow({
         const name = e.dataTransfer.getData("text/plain");
         if (name) onDrop(name);
       }}
-      className={`border-b border-sand/60 last:border-b-0 transition-colors ${isDragOver ? "bg-skyblue/30" : ""}`}
+      className={`border-b border-sandline/70 last:border-b-0 transition-colors hover:bg-cream/50 ${isDragOver ? "bg-[#E3EFF6]" : ""}`}
     >
       <div className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center">
         <div className="col-span-4 flex items-center gap-2 min-w-0">
           {cat.group && (
-            <span className="text-xs font-medium text-burnt bg-cream border border-sand rounded px-1.5 py-0.5 flex-shrink-0">
+            <span className="text-xs font-medium text-burntdeep bg-[#FBEEDC] border border-sand/70 rounded px-1.5 py-0.5 flex-shrink-0">
               {cat.group}
             </span>
           )}
@@ -1034,7 +1053,7 @@ function CategoryRow({
       </div>
       <div className={`px-4 pb-2.5 flex flex-wrap gap-1.5 ${cat.names.length === 0 ? "min-h-8" : ""}`}>
         {cat.names.length === 0 ? (
-          <span className={`text-xs italic px-2 ${isDragOver ? "text-burnt" : "text-slate-300"}`}>
+          <span className={`text-xs italic px-2 ${isDragOver ? "text-burntdeep" : "text-slate-300"}`}>
             {isDragOver ? "Drop to assign" : "No customers assigned — drag one here"}
           </span>
         ) : (
