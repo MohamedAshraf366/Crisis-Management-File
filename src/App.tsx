@@ -75,7 +75,12 @@ export default function App() {
   const [shelves, setShelves] = useState<ShelvesData | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateBuf, setTemplateBuf] = useState<ArrayBuffer | null>(null);
-  const [ringsInput, setRingsInput] = useState("");
+  // Manual rings count. Default 0: if the user writes nothing, slide 3
+  // shows 0 (not blank).
+  const [ringsInput, setRingsInput] = useState("0");
+  // Fill the slide-11 equipment table in the export. Default OFF: slide 11
+  // then stays exactly as it is in the original template file.
+  const [fillSlide11, setFillSlide11] = useState(false);
   const [templateStationName, setTemplateStationName] = useState("الغنيمية");
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState("");
@@ -239,7 +244,8 @@ export default function App() {
     setSearch("");
     setDragOverCat(null);
     setError("");
-    setRingsInput("");
+    setRingsInput("0");
+    setFillSlide11(false);
     setExportMsg("");
     setCopied(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -267,7 +273,7 @@ export default function App() {
         stationName,
         templateStationName: templateStationName || stationName,
         halls: shelvesStats.halls,
-        rings: ringsInput.trim(),
+        rings: ringsInput.trim() || "0",
         devices: shelvesStats.devices,
         protectedCount: circuitSummary.protectedService,
         affectedCount: circuitSummary.affectedCircuits,
@@ -282,6 +288,7 @@ export default function App() {
         protectedService: circuitSummary.protectedService,
         categories,
         equipment: shelvesStats.equipment,
+        fillSlide11,
         restorationDays: days,
       });
       const blob = new Blob([bytes as unknown as BlobPart], {
@@ -640,11 +647,11 @@ export default function App() {
               />
             </label>
             <label className="text-xs text-slate-500">
-              <span className="block mb-1">عدد الحلقات (manual — leave empty to keep it blank on slide 3)</span>
+              <span className="block mb-1">عدد الحلقات (manual — default 0)</span>
               <input
                 value={ringsInput}
                 onChange={(e) => setRingsInput(e.target.value.replace(/[^0-9]/g, ""))}
-                placeholder="—"
+                placeholder="0"
                 className="w-24 px-2.5 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
               />
             </label>
@@ -656,6 +663,32 @@ export default function App() {
               <Presentation className="h-3.5 w-3.5" />
               {exporting ? "Exporting…" : `تصدير ${exportFileName}`}
             </button>
+            <div className="flex items-center gap-2.5 px-3 py-2 bg-white border border-sandline rounded-lg">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={fillSlide11}
+                aria-label="Fill slide 11 equipment table"
+                onClick={() => setFillSlide11((v) => !v)}
+                className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                  fillSlide11 ? "bg-burnt" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                    fillSlide11 ? "right-0.5" : "right-[calc(100%-1.375rem)]"
+                  }`}
+                />
+              </button>
+              <span className="text-xs leading-tight text-slate-600">
+                <span className="block font-semibold text-slate-800">
+                  ملء جدول أجهزة سلايد 11
+                </span>
+                {fillSlide11
+                  ? "ON — the equipment table will be filled in the export."
+                  : "OFF — slide 11 stays exactly as in the template."}
+              </span>
+            </div>
             {!templateBuf && (
               <span className="text-xs text-amber-700">Upload the PowerPoint template first to enable export.</span>
             )}
@@ -672,7 +705,7 @@ export default function App() {
       {/* Slide-3 statistics — halls, rings, devices, protected, affected */}
       <div className="max-w-7xl mx-auto px-6 pt-4 grid grid-cols-2 sm:grid-cols-5 gap-4">
         <StatTile label="صالات التراسل" value={fmtNum(shelvesStats.halls)} />
-        <StatTile label="عدد الحلقات" value={ringsInput.trim() || "—"} />
+        <StatTile label="عدد الحلقات" value={ringsInput.trim() || "0"} />
         <StatTile label="عدد الأجهزة" value={fmtNum(shelvesStats.devices)} />
         <StatTile label="الخدمات المؤمنة" value={fmtNum(circuitSummary?.protectedService ?? 0)} accent="sky" />
         <StatTile label="الخدمات المتأثرة" value={fmtNum(circuitSummary?.affectedCircuits ?? 0)} accent="burnt" />

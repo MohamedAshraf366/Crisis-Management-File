@@ -9,9 +9,13 @@ import JSZip from "jszip";
 //  1. Slide 6 numbers are replaced even when they sit INSIDE a combined run
 //     like "(8 circuits.)" or "(5 Giga .)" — the old code only replaced a
 //     purely-numeric <a:t> run and left those untouched.
-//  2. Slide 11 deletes ALL existing data rows first, then appends fresh
-//     rows — the old code appended to whatever the template already had,
-//     so a re-used template kept stale equipment rows.
+//  2. Slide 11 equipment table is filled ONLY when the user turns the
+//     "Fill slide 11 equipment table" toggle ON (default OFF). When OFF,
+//     slide 11 is left exactly as it is in the original template file —
+//     no rows filled, added or deleted, no text changed. When ON, all
+//     existing data rows are deleted first, then fresh rows are appended
+//     from the computed equipment, so a re-used template keeps no stale
+//     equipment rows.
 //  3. "Edfa" (and "ادفا") in the template text is replaced by the new
 //     station name, like the template station name is.
 //  4. Slide 5 writes "خلال {days} يوم" WITH a space after خلال.
@@ -41,7 +45,7 @@ export interface PptxFillData {
   /** Station name as it appears inside the template, e.g. الغنيمية. */
   templateStationName: string;
   halls: number;
-  /** Manual input; blank means leave the slide-3 rings cell empty. */
+  /** Manual input; the app defaults it to "0" (empty field exports as "0"). */
   rings: string;
   devices: number;
   protectedCount: number;
@@ -57,6 +61,9 @@ export interface PptxFillData {
   protectedService: number;
   categories: PptxCategoryRow[];
   equipment: PptxEquipmentItem[];
+  /** Fill the slide-11 equipment table. Default false (toggle OFF): when
+   *  false, slide 11 is left byte-identical to the template. */
+  fillSlide11: boolean;
   restorationDays: number;
 }
 
@@ -290,6 +297,9 @@ export async function generatePresentation(
     const variant = oldName.replace(/ة$/, "ه").replace(/ه$/, "ة");
     const names = [...new Set([oldName, variant, "Edfa", "ادفا"])];
     for (const path of Object.keys(zip.files)) {
+      // Slide 11 stays exactly as it is in the original template file
+      // unless the user turned the slide-11 toggle ON.
+      if (path === "ppt/slides/slide11.xml" && !d.fillSlide11) continue;
       if (!path.endsWith(".xml")) continue;
       const file = zip.file(path);
       if (!file) continue;
@@ -308,7 +318,11 @@ export async function generatePresentation(
   await edit("ppt/slides/slide3.xml", (x) => fillSlide3(x, d));
   await edit("ppt/slides/slide4.xml", (x) => fillSlide4(x, d));
   await edit("ppt/slides/slide6.xml", (x) => fillSlide6(x, d));
-  await edit("ppt/slides/slide11.xml", (x) => fillSlide11(x, d));
+  // Slide 11 equipment table: only when the user turned the toggle ON
+  // (default OFF — slide 11 then stays exactly as in the template).
+  if (d.fillSlide11) {
+    await edit("ppt/slides/slide11.xml", (x) => fillSlide11(x, d));
+  }
   // Restoration days on slides 5 and 10 — with a space after خلال.
   await edit("ppt/slides/slide5.xml", (x) =>
     x.replace(/خلال\s*\d+\s*يوم/, `خلال ${d.restorationDays} يوم`),
