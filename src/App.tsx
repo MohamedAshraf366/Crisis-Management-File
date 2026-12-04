@@ -10,6 +10,7 @@ import {
   Cable,
   Copy,
   Check,
+  Pencil,
   Trash2,
   FileSpreadsheet,
   Presentation,
@@ -646,15 +647,6 @@ export default function App() {
                 className="px-2.5 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
               />
             </label>
-            <label className="text-xs text-slate-500">
-              <span className="block mb-1">عدد الحلقات (manual — default 0)</span>
-              <input
-                value={ringsInput}
-                onChange={(e) => setRingsInput(e.target.value.replace(/[^0-9]/g, ""))}
-                placeholder="0"
-                className="w-24 px-2.5 py-1.5 text-sm bg-white border border-sandline rounded-lg focus:outline-none focus:border-burnt focus:ring-2 focus:ring-burnt/25"
-              />
-            </label>
             <button
               onClick={exportPowerPoint}
               disabled={!canExportPptx || exporting}
@@ -705,7 +697,12 @@ export default function App() {
       {/* Slide-3 statistics — halls, rings, devices, protected, affected */}
       <div className="max-w-7xl mx-auto px-6 pt-4 grid grid-cols-2 sm:grid-cols-5 gap-4">
         <StatTile label="صالات التراسل" value={fmtNum(shelvesStats.halls)} />
-        <StatTile label="عدد الحلقات" value={ringsInput.trim() || "0"} />
+        <StatTile
+          label="عدد الحلقات"
+          value={ringsInput.trim() || "0"}
+          editable
+          onCommit={(v) => setRingsInput(v)}
+        />
         <StatTile label="عدد الأجهزة" value={fmtNum(shelvesStats.devices)} />
         <StatTile label="الخدمات المؤمنة" value={fmtNum(circuitSummary?.protectedService ?? 0)} accent="sky" />
         <StatTile label="الخدمات المتأثرة" value={fmtNum(circuitSummary?.affectedCircuits ?? 0)} accent="burnt" />
@@ -987,11 +984,43 @@ function StatTile({
   label,
   value,
   accent,
+  editable,
+  onCommit,
 }: {
   label: string;
   value: string;
   accent?: "burnt" | "sky";
+  editable?: boolean;
+  onCommit?: (v: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const startEdit = () => {
+    if (!editable) return;
+    setDraft(value);
+    setEditing(true);
+  };
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  const commit = () => {
+    if (!editing) return;
+    setEditing(false);
+    onCommit?.(draft.replace(/[^0-9]/g, "") || "0");
+  };
+
+  const cancel = () => {
+    setEditing(false);
+    setDraft(value);
+  };
+
   return (
     <div
       className={`bg-card border border-sandline rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card transition-shadow ${
@@ -1000,16 +1029,39 @@ function StatTile({
           : accent === "sky"
             ? "border-l-4 border-l-skyblue"
             : ""
-      }`}
+      }${editable ? " cursor-pointer" : ""}`}
+      onClick={!editing ? startEdit : undefined}
+      title={editable ? "اضغط للتعديل" : undefined}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{label}</p>
-      <p
-        className={`text-3xl font-mono font-extrabold ${
-          accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
-        }`}
-      >
-        {value}
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
+        {label}
+        {editable && <Pencil className="h-3 w-3 text-slate-400" />}
       </p>
+      {editing ? (
+        <input
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ""))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            else if (e.key === "Escape") cancel();
+          }}
+          onClick={(e) => e.stopPropagation()}
+          inputMode="numeric"
+          aria-label="عدد الحلقات"
+          className="w-full text-3xl font-mono font-extrabold text-slate-900 bg-white border border-burnt rounded-lg px-1 py-0.5 focus:outline-none focus:ring-2 focus:ring-burnt/25"
+        />
+      ) : (
+        <p
+          className={`text-3xl font-mono font-extrabold ${
+            accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
+          }`}
+        >
+          {value}
+        </p>
+      )}
+      {editable && !editing && <p className="text-[10px] text-slate-400 mt-0.5">اضغط للتعديل</p>}
     </div>
   );
 }
