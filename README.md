@@ -1,9 +1,47 @@
-# Impacted Services Summary
+# Crisis Management File
 
-A Vite + React + TypeScript app that turns a circuit-level "Impacted Services"
-workbook (sheets named like `Terminated`, `Back to Back`, `Not_Protected`)
-into a customer-impact summary, with drag-and-drop to move customers between
-categories and an Excel export.
+A Vite + React + TypeScript app that turns a Shelves Report and an
+"Impacted Services" workbook into a filled-in Crisis Management
+PowerPoint, using the user's own `.pptx` template.
+
+## Inputs
+
+- **Shelves Report** — `TETX077 - Shelves Report`. Uploaded once and saved
+  in the browser (localStorage); replace or delete it any time.
+- **PowerPoint template** — the crisis-management `.pptx` (e.g. the
+  الغنيمية example). Uploaded once and saved in the browser the same way.
+- **Impacted Services** — `TETX100 - Impacted Services (with Details)`.
+  Uploaded every time; sheets `Terminated`, `Back to Back`,
+  `Not_Protected`, `Protected`, `ASON_Protected` and `Summary`.
+
+The station is identified by **Exchange + Governorate** (names repeat
+across governorates, e.g. الغنيمية in Sohag vs Aswan).
+
+## What it fills in the template
+
+- Slide 3 stats: halls and devices/shelves from the Shelves Report,
+  protected and affected services from the Impacted workbook. Rings
+  ("عدد الحلقات") is a manual browser input — blank if left empty.
+- Slide 4: impact cards and the per-customer table (counts, capacity in
+  Gbps, impact %). Customers are auto-assigned by name and can be
+  dragged between categories; unmatched customers sit in the Unassigned
+  list. A Copy button above the table copies the whole table (TSV) for Excel.
+- Slide 6: restoration table, with B/B + Terminated capacity calculated
+  in Giga.
+- Slide 11: equipment table (Huawei / Nokia / ZTE shelf type + count)
+  from the Shelves Report.
+- Slides 5, 6 and 10: restoration time — default 2 days, +1 day per
+  extra 40 affected services (≤40 = 2 days, 80 = 3, 120 = 4).
+- The template station name is replaced everywhere (including SmartArt)
+  with the new station name. The export is named after the station,
+  e.g. `الغنيمية.pptx`.
+
+The original Impacted Services Excel summary export is still available
+("Export summary"). The circuit impact summary (8 cards + totals) sits
+at the very end, after the customer table.
+
+Light mode only, in the project palette `#FCF6D9`, `#9CC6DB`,
+`#CF4B00`, `#DDBA7D`. No footer.
 
 ## Run locally
 
