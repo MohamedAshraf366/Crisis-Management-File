@@ -855,16 +855,17 @@ export default function App() {
     return (
       <div className="min-h-screen bg-cream flex flex-col">
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="w-full max-w-xl">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="h-10 w-10 rounded bg-burnt flex items-center justify-center">
-                <Cable className="h-5 w-5 text-cream" />
+          <div className="w-full max-w-3xl">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="h-12 w-12 rounded-xl bg-burnt shadow-tile flex items-center justify-center">
+                <Cable className="h-6 w-6 text-cream" />
               </div>
               <div>
-                <h1 className="text-xl font-semibold text-slate-900">Crisis Management File</h1>
+                <h1 className="text-2xl font-bold text-slate-900">Crisis Management File</h1>
                 <p className="text-sm text-slate-500">Turn Shelves + Impacted Services workbooks into the crisis PowerPoint</p>
               </div>
             </div>
+            <div className="h-1 w-full rounded-full bg-gradient-to-r from-burnt via-sand to-skyblue mb-8" />
 
             <div className="space-y-4">
               <UploadCard
@@ -900,7 +901,7 @@ export default function App() {
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={onDropFile}
-                className="border border-dashed border-sand rounded-lg bg-white p-8 text-center hover:border-burnt transition-colors"
+                className="border border-dashed border-sand rounded-xl bg-white p-8 text-center shadow-card hover:border-burnt transition-colors"
               >
                 <Upload className="h-8 w-8 text-slate-400 mx-auto mb-4" />
                 <p className="text-slate-700 font-medium mb-1">Drop the Impacted Services workbook here</p>
@@ -940,14 +941,14 @@ export default function App() {
   // -------------------------------------------------------------------------
   return (
     <div className="min-h-screen bg-cream">
-      <div className="bg-white border-b border-sand">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div className="bg-white border-b border-sand shadow-tile">
+        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded bg-burnt flex items-center justify-center flex-shrink-0">
-              <Cable className="h-4 w-4 text-cream" />
+            <div className="h-11 w-11 rounded-xl bg-burnt shadow-tile flex items-center justify-center flex-shrink-0">
+              <Cable className="h-5 w-5 text-cream" />
             </div>
             <div>
-              <h1 className="text-base font-semibold text-slate-900">Crisis Management File</h1>
+              <h1 className="text-xl font-bold text-slate-900">Crisis Management File</h1>
               <p className="text-xs text-slate-500">{fileName}</p>
             </div>
           </div>
@@ -975,7 +976,7 @@ export default function App() {
             />
             <button
               onClick={exportWorkbook}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm text-white bg-skyblue hover:opacity-90 rounded transition-opacity"
+              className="flex items-center gap-1.5 px-3 py-2 text-sm text-white bg-burnt hover:opacity-90 rounded-lg shadow-tile transition-opacity"
             >
               <Download className="h-3.5 w-3.5" />
               Export summary
@@ -985,11 +986,16 @@ export default function App() {
       </div>
 
       {/* Station name + export — at the top */}
-      <div className="max-w-7xl mx-auto px-6 pt-4">
-        <div className="bg-white border border-sand rounded-lg p-4">
-          <p className="text-sm font-medium text-slate-900 mb-1">
-            اسم المحطة داخل القالب (يُستبدل بالاسم الجديد)
-          </p>
+      <div className="max-w-7xl mx-auto px-6 pt-5">
+        <div className="bg-white border border-sand rounded-xl p-5 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <p className="text-base font-semibold text-slate-900">
+              اسم المحطة داخل القالب (يُستبدل بالاسم الجديد)
+            </p>
+            <span className="text-xs font-mono font-semibold text-burnt bg-cream border border-sand rounded-full px-3 py-1">
+              {exportFileName}
+            </span>
+          </div>
           <p className="text-xs text-slate-500 mb-3">
             Station: <span className="font-semibold text-slate-800">{stationName || "—"}</span>
             {parsed.governorate ? ` — ${parsed.governorate}` : ""} · the template station name below is
@@ -1034,6 +1040,15 @@ export default function App() {
         </div>
       </div>
 
+      {/* Slide-3 statistics — halls, rings, devices, protected, affected */}
+      <div className="max-w-7xl mx-auto px-6 pt-4 grid grid-cols-2 sm:grid-cols-5 gap-4">
+        <StatTile label="صالات التراسل" value={fmtNum(shelvesStats.halls)} />
+        <StatTile label="عدد الحلقات" value={ringsInput.trim() || "—"} />
+        <StatTile label="عدد الأجهزة" value={fmtNum(shelvesStats.devices)} />
+        <StatTile label="الخدمات المؤمنة" value={fmtNum(circuitSummary?.protectedService ?? 0)} accent="sky" />
+        <StatTile label="الخدمات المتأثرة" value={fmtNum(circuitSummary?.affectedCircuits ?? 0)} accent="burnt" />
+      </div>
+
       {parsed.unknownServices.length > 0 && (
         <div className="max-w-7xl mx-auto px-6 mt-4">
           <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
@@ -1046,21 +1061,35 @@ export default function App() {
         </div>
       )}
 
+      {unassignedNames.length > 0 && (
+        <div className="max-w-7xl mx-auto px-6 mt-4">
+          <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 shadow-tile">
+            <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+            <span>
+              {unassignedNames.length} customer{unassignedNames.length > 1 ? "s" : ""} could not be
+              auto-classified — {unassignedNames.length > 1 ? "they are" : "it is"} in the Unassigned
+              list on the right. Drag {unassignedNames.length > 1 ? "them" : "it"} into the correct
+              category before exporting.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Main content: per-customer table + unassigned pool */}
       <div className="max-w-7xl mx-auto px-6 py-4 grid grid-cols-3 gap-6">
         <div className="col-span-2">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-medium text-slate-900">Impacted services by customer</p>
+            <p className="text-base font-semibold text-slate-900">Impacted services by customer</p>
             <button
               onClick={copyTable}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 border border-sand rounded bg-white hover:bg-cream transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 border border-sand rounded-lg bg-white shadow-tile hover:bg-cream transition-colors"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-burnt" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied!" : "Copy table"}
             </button>
           </div>
-          <div className="bg-white border border-sand rounded-lg overflow-hidden">
-            <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-skyblue/30 border-b border-sand text-xs font-medium text-slate-500">
+          <div className="bg-white border border-sand rounded-xl overflow-hidden shadow-card">
+            <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-skyblue/40 border-b border-sand text-xs font-medium text-slate-600">
               <div className="col-span-4">Customer</div>
               <div className="col-span-2 text-right">Circuits</div>
               <div className="col-span-2 text-right">Capacity</div>
@@ -1083,7 +1112,7 @@ export default function App() {
                 }}
               />
             ))}
-            <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-skyblue/30 border-t border-sand text-sm font-semibold text-slate-900">
+            <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-skyblue/40 border-t border-sand text-sm font-semibold text-slate-900">
               <div className="col-span-4">Total</div>
               <div className="col-span-2 text-right font-mono">{fmtNum(grandTotalCount)}</div>
               <div className="col-span-2 text-right font-mono">{fmtCap(grandTotalCap)}</div>
@@ -1095,7 +1124,7 @@ export default function App() {
 
         {/* Unassigned pool — sticky so it stays in view while the page scrolls */}
         <div
-          className="bg-white border border-sand rounded-lg overflow-hidden sticky top-4 self-start"
+          className="bg-white border border-sand rounded-xl overflow-hidden shadow-card sticky top-4 self-start"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -1103,7 +1132,7 @@ export default function App() {
             if (name) moveCustomer(name, UNASSIGNED);
           }}
         >
-          <div className="px-4 py-3 bg-skyblue/30 border-b border-sand">
+          <div className="px-4 py-3 bg-skyblue/40 border-b border-sand">
             <p className="text-sm font-medium text-slate-900 mb-2">Unassigned customers</p>
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1131,9 +1160,9 @@ export default function App() {
       {/* Circuit impact summary — at the very end, after the table */}
       {circuitSummary && (
         <div className="max-w-7xl mx-auto px-6 pb-10">
-          <div className="bg-white border border-sand rounded-lg p-4">
+          <div className="bg-white border border-sand rounded-xl p-5 shadow-card">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-medium text-slate-900">Circuit impact summary</p>
+              <p className="text-base font-semibold text-slate-900">Circuit impact summary</p>
               {!circuitSummary.summaryFound && (
                 <span className="text-xs text-slate-400">No Summary tab found — Pass-through/Back-to-Back totals unavailable</span>
               )}
@@ -1208,7 +1237,7 @@ function UploadCard({
   onClear?: () => void;
 }) {
   return (
-    <div className="border border-sand rounded-lg bg-white p-4">
+    <div className="border border-sand rounded-xl bg-white p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <FileSpreadsheet className="h-4 w-4 text-burnt flex-shrink-0" />
@@ -1257,10 +1286,37 @@ function SummaryCard({
   accent?: boolean;
 }) {
   return (
-    <div className="bg-white border border-sand rounded-lg px-4 py-3">
+    <div
+      className={`bg-white border border-sand rounded-xl px-4 py-3 shadow-tile ${
+        accent ? "border-l-4 border-l-burnt" : ""
+      }`}
+    >
       <p className="text-xs text-slate-500 mb-1">{label}</p>
       <p className={`text-lg font-mono font-semibold ${accent ? "text-burnt" : "text-slate-900"}`}>{value}</p>
       {sublabel && <p className="text-xs font-mono text-slate-400 mt-0.5">{sublabel}</p>}
+    </div>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string;
+  accent?: "burnt" | "sky";
+}) {
+  return (
+    <div
+      className={`bg-white border border-sand rounded-xl px-4 py-3 shadow-tile ${
+        accent === "burnt" ? "border-l-4 border-l-burnt" : accent === "sky" ? "border-l-4 border-l-skyblue" : ""
+      }`}
+    >
+      <p className="text-xs text-slate-500 mb-1">{label}</p>
+      <p className={`text-2xl font-mono font-bold ${accent === "burnt" ? "text-burnt" : "text-slate-900"}`}>
+        {value}
+      </p>
     </div>
   );
 }

@@ -4,4 +4,14 @@
 
 body {
   background-color: #fcf6d9;
+  color: #1e293b;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: #9cc6db;
+}
+
+input:focus {
+  outline: none;
 }

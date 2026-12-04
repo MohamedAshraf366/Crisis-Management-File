@@ -9,6 +9,10 @@ export default {
         burnt: "#CF4B00",
         sand: "#DDBA7D",
       },
+      boxShadow: {
+        card: "0 1px 3px rgba(120, 85, 20, 0.10), 0 8px 24px rgba(120, 85, 20, 0.08)",
+        tile: "0 1px 2px rgba(120, 85, 20, 0.08), 0 4px 14px rgba(120, 85, 20, 0.06)",
+      },
     },
   },
   plugins: [],
