@@ -228,8 +228,21 @@ export default function App() {
   };
 
   const resetAll = () => {
-    if (!parsed) return;
-    setAssignments(defaultAssignments(parsed));
+    // Clear the current run: the loaded Impacted Services file and its
+    // whole preview, the drag-and-drop assignments, the rings input and
+    // any export message — back to the empty state. The once-uploaded
+    // Shelves Report and PowerPoint template stay saved in the browser
+    // (they have their own replace/delete controls).
+    setParsed(null);
+    setAssignments({});
+    setFileName("");
+    setSearch("");
+    setDragOverCat(null);
+    setError("");
+    setRingsInput("");
+    setExportMsg("");
+    setCopied(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const days = circuitSummary ? restorationDays(circuitSummary.affectedCircuits) : 2;
