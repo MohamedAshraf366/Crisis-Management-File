@@ -14,362 +14,36 @@ import {
   FileSpreadsheet,
   Presentation,
 } from "lucide-react";
+import { generatePresentation, type PptxCategoryRow } from "./lib/pptx";
 import {
-  generatePresentation,
-  type PptxCategoryRow,
-  type PptxEquipmentItem,
-} from "./lib/pptx";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-type SheetKey = "term" | "b2b" | "notp";
-type StatBucket = { count: number; cap: number };
-type CustomerStat = Record<SheetKey, StatBucket>;
-type StatsMap = Record<string, CustomerStat>;
-type RawRow = { customer: string; service: string; type: SheetKey };
-
-interface SummaryMetrics {
-  passThroughUnprotected: number | null;
-  backToBackAffected: number | null;
-  passThroughProtected: number | null;
-  passThroughAson: number | null;
-  found: boolean;
-}
-
-interface ParsedWorkbook {
-  stats: StatsMap;
-  rawRows: RawRow[];
-  unknownServices: string[];
-  matchedSheets: number;
-  totalRows: number;
-  summary: SummaryMetrics;
-  protectedRows: number;
-  asonRows: number;
-  exchange: string;
-  governorate: string;
-}
-
-interface ShelfRow {
-  ne: string;
-  vendor: string;
-  neType: string;
-  status: string;
-  hall: string;
-  exchange: string;
-  governorate: string;
-}
-
-interface ShelvesData {
-  rows: ShelfRow[];
-  fileName: string;
-}
-
-interface CategoryDef {
-  group: string | null;
-  label: string;
-}
-
-interface CategoryComputed extends CategoryDef {
-  names: string[];
-  byType: Record<SheetKey, StatBucket>;
-  totalCount: number;
-  totalCap: number;
-}
-
-type Assignments = Record<string, string>;
-
-const DISPLAY_TYPES: { key: SheetKey; label: string }[] = [
-  { key: "term", label: "Terminated" },
-  { key: "b2b", label: "Back to Back" },
-  { key: "notp", label: "Not_Protected" },
-];
-
-const CATEGORIES: CategoryDef[] = [
-  { group: "GSM", label: "Vodafone" },
-  { group: null, label: "Etisalat" },
-  { group: null, label: "Orange" },
-  { group: "ISP", label: "Vodafone Data" },
-  { group: null, label: "Etisalat Data (NOL+Egynet)" },
-  { group: null, label: "Orange Data" },
-  { group: null, label: "Noor" },
-  { group: "TE", label: "TE-IPCORE" },
-  { group: null, label: "DWS-MOB" },
-  { group: "OTHER", label: "ستالايت-جهات سيادية-سنترالات" },
-  { group: null, label: "NATIONAL ROAMING" },
-  { group: null, label: "TE_DCN" },
-  { group: "Others", label: "VIP" },
-  { group: null, label: "Enterprises" },
-];
-const UNASSIGNED = "__unassigned__";
-
-// ---------------------------------------------------------------------------
-// Service string -> circuit capacity in Gbps
-// ---------------------------------------------------------------------------
-function toGbps(serviceRaw: string | null | undefined): { value: number; known: boolean } {
-  if (serviceRaw === null || serviceRaw === undefined || String(serviceRaw).trim() === "")
-    return { value: 0, known: true };
-  const s = String(serviceRaw).trim();
-  if (/^\d+(?:\.\d+)?$/.test(s)) return { value: parseFloat(s), known: true };
-  let m: RegExpMatchArray | null;
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*Giga\s*Ether\s*\(GE\)$/i))) return { value: parseFloat(m[1]), known: true };
-  if (/^Giga\s*Ether\s*\(GE\)$/i.test(s)) return { value: 1, known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*G\s*Ethernet$/i))) return { value: parseFloat(m[1]), known: true };
-  if (/^1G$/i.test(s)) return { value: 1, known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*G$/i))) return { value: parseFloat(m[1]), known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*Mega/i))) return { value: parseFloat(m[1]) / 1000, known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*m-Optical$/i))) return { value: parseFloat(m[1]) / 1000, known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*STM-1/i))) return { value: (parseFloat(m[1]) * 155.52) / 1000, known: true };
-  if ((m = s.match(/^(\d+(?:\.\d+)?)\s+of\s+(\d+(?:\.\d+)?)$/i)))
-    return { value: (parseFloat(m[1]) * 2.048) / 1000, known: true };
-  return { value: 0, known: false };
-}
-
-function defaultCategory(nameRaw: string): string | null {
-  const name = nameRaw.toUpperCase();
-  const has = (s: string) => name.includes(s);
-  if (has("VODAFONE") && has("DATA")) return "Vodafone Data";
-  if (has("VODAFONE")) return "Vodafone";
-  if ((has("ETISALAT") || has("ETM")) && has("DATA")) return "Etisalat Data (NOL+Egynet)";
-  if (has("ETISALAT") || has("ETM")) return "Etisalat";
-  if (name === "NOL" || has("EGYNET")) return "Etisalat Data (NOL+Egynet)";
-  if (has("ORANGE") && has("DATA")) return "Orange Data";
-  if (has("ORANGE") || has("OEG")) return "Orange";
-  if (has("NOOR")) return "Noor";
-  if (has("TE-IPCORE") || has("TE_IPCORE") || has("TEIPCORE")) return "TE-IPCORE";
-  if (has("DWS")) return "DWS-MOB";
-  if (has("TE_DCN") || has("TEDCN")) return "TE_DCN";
-  if (has("ROAMING")) return "NATIONAL ROAMING";
-  if (has("VIP")) return "VIP";
-  const govKeywords = ["الشرطة", "الدفاع", "الطوارئ", "ARMY", "سيادي"];
-  if (govKeywords.some((k) => nameRaw.includes(k) || name.includes(k))) return "ستالايت-جهات سيادية-سنترالات";
-  return null;
-}
-
-const SHEET_TYPES: { key: SheetKey; test: RegExp; short: string }[] = [
-  { key: "term", test: /terminat/i, short: "Terminated" },
-  { key: "b2b", test: /back.*back/i, short: "Back to Back" },
-  { key: "notp", test: /not.?protect/i, short: "Not_Protected" },
-];
-
-function emptyStat(): CustomerStat {
-  const zero = () => ({ count: 0, cap: 0 });
-  return { term: zero(), b2b: zero(), notp: zero() };
-}
-
-const SUMMARY_LABELS: { key: keyof Omit<SummaryMetrics, "found">; label: string }[] = [
-  { key: "passThroughProtected", label: "passing-through protected circuits" },
-  { key: "passThroughAson", label: "passing-through ason protected circuits" },
-  { key: "passThroughUnprotected", label: "passing-through affected circuits" },
-  { key: "backToBackAffected", label: "back to back affected circuits" },
-];
-
-function parseSummarySheet(wb: XLSX.WorkBook): SummaryMetrics {
-  const empty: SummaryMetrics = {
-    passThroughUnprotected: null,
-    backToBackAffected: null,
-    passThroughProtected: null,
-    passThroughAson: null,
-    found: false,
-  };
-  const sheetName = wb.SheetNames.find((n) => /summary/i.test(n));
-  if (!sheetName) return empty;
-  const ws = wb.Sheets[sheetName];
-  const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: false });
-  const result = { ...empty, found: true };
-  for (let r = 0; r < aoa.length; r++) {
-    const row = aoa[r] || [];
-    for (let c = 0; c < row.length; c++) {
-      const cell = row[c];
-      if (typeof cell !== "string") continue;
-      const norm = cell.trim().toLowerCase();
-      const match = SUMMARY_LABELS.find((l) => l.label === norm);
-      if (!match) continue;
-      const valueRow = aoa[r + 1] || [];
-      const raw = valueRow[c];
-      const num = raw === null || raw === undefined || raw === "" ? null : parseFloat(String(raw));
-      result[match.key] = Number.isFinite(num as number) ? (num as number) : null;
-    }
-  }
-  return result;
-}
-
-function countSheetRows(wb: XLSX.WorkBook, test: RegExp): number {
-  const sheetName = wb.SheetNames.find((n) => test.test(n));
-  if (!sheetName) return 0;
-  const ws = wb.Sheets[sheetName];
-  const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: false });
-  let headerRowIdx = -1;
-  let custCol = -1;
-  for (let r = 0; r < Math.min(aoa.length, 20); r++) {
-    const row = aoa[r] || [];
-    const ci = row.findIndex((v) => typeof v === "string" && v.trim().toLowerCase().includes("customer"));
-    if (ci !== -1) {
-      headerRowIdx = r;
-      custCol = ci;
-      break;
-    }
-  }
-  if (headerRowIdx === -1) return 0;
-  let n = 0;
-  for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-    const row = aoa[r] || [];
-    const v = row[custCol];
-    if (v !== null && v !== undefined && String(v).trim() !== "") n++;
-  }
-  return n;
-}
-
-function parseWorkbook(wb: XLSX.WorkBook): ParsedWorkbook {
-  const stats: StatsMap = {};
-  const rawRows: RawRow[] = [];
-  const unknownServices = new Set<string>();
-  let matchedSheets = 0;
-  let totalRows = 0;
-  let exchange = "";
-  let governorate = "";
-
-  for (const sheetName of wb.SheetNames) {
-    const typeInfo = SHEET_TYPES.find((t) => t.test.test(sheetName));
-    if (!typeInfo) continue;
-    matchedSheets++;
-    const ws = wb.Sheets[sheetName];
-    const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: false });
-
-    let headerRowIdx = -1;
-    let custCol = -1;
-    let svcCol = -1;
-    let govCol = -1;
-    let exchCol = -1;
-    for (let r = 0; r < Math.min(aoa.length, 20); r++) {
-      const row = aoa[r] || [];
-      const ci = row.findIndex((v) => typeof v === "string" && v.trim().toLowerCase().includes("customer"));
-      const si = row.findIndex((v) => typeof v === "string" && /service/i.test(v.trim()));
-      const gi = row.findIndex((v) => typeof v === "string" && /governorate/i.test(v.trim()));
-      const ei = row.findIndex((v) => typeof v === "string" && v.trim().toLowerCase() === "exchange");
-      if (ci !== -1 && si !== -1) {
-        headerRowIdx = r;
-        custCol = ci;
-        svcCol = si;
-        govCol = gi;
-        exchCol = ei;
-        break;
-      }
-    }
-    if (headerRowIdx === -1) continue;
-
-    for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-      const row = aoa[r] || [];
-      const custRaw = row[custCol];
-      if (custRaw === null || custRaw === undefined || String(custRaw).trim() === "") continue;
-      const customer = String(custRaw).trim();
-      if (!exchange && exchCol !== -1 && row[exchCol]) exchange = String(row[exchCol]).trim();
-      if (!governorate && govCol !== -1 && row[govCol]) governorate = String(row[govCol]).trim();
-      const service = svcCol !== -1 ? (row[svcCol] as string | null) : null;
-      const { value: cap, known } = toGbps(service);
-      if (service && !known) unknownServices.add(String(service).trim());
-
-      if (!stats[customer]) stats[customer] = emptyStat();
-      stats[customer][typeInfo.key].count += 1;
-      stats[customer][typeInfo.key].cap += cap;
-      rawRows.push({ customer, service: service ? String(service).trim() : "", type: typeInfo.key });
-      totalRows++;
-    }
-  }
-
-  if (!exchange) {
-    // Fallback: "Circuits Affected by exchange<name>" on the Summary sheet.
-    const sheetName = wb.SheetNames.find((n) => /summary/i.test(n));
-    if (sheetName) {
-      const ws = wb.Sheets[sheetName];
-      const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: false });
-      for (const row of aoa) {
-        for (const cell of row || []) {
-          if (typeof cell === "string") {
-            const m = cell.match(/exchange\s*(.+)$/i);
-            if (m) exchange = m[1].trim();
-          }
-        }
-      }
-    }
-  }
-
-  return {
-    stats,
-    rawRows,
-    unknownServices: Array.from(unknownServices),
-    matchedSheets,
-    totalRows,
-    summary: parseSummarySheet(wb),
-    protectedRows: countSheetRows(wb, /protect/i),
-    asonRows: countSheetRows(wb, /ason/i),
-    exchange,
-    governorate,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Shelves Report parsing — one sheet "page": NE, Vendor, NE-Type,
-// NE-Status, Hall, Floor, Exchange ID, Exchange, Governorate, Shelf.
-// Station is matched by Exchange + Governorate (names repeat).
-// ---------------------------------------------------------------------------
-function parseShelves(wb: XLSX.WorkBook, fileName: string): ShelvesData {
-  const sheetName = wb.SheetNames.find((n) => n.toLowerCase() === "page") ?? wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: false });
-  const rows: ShelfRow[] = [];
-  if (aoa.length === 0) return { rows, fileName };
-  const header = (aoa[0] || []).map((v) => String(v ?? "").trim().toLowerCase());
-  const col = (name: string) => header.findIndex((h) => h === name);
-  const iNe = col("ne");
-  const iVendor = col("vendor");
-  const iType = col("ne-type");
-  const iStatus = col("ne-status");
-  const iHall = col("hall");
-  const iExch = col("exchange");
-  const iGov = col("governorate");
-  for (let r = 1; r < aoa.length; r++) {
-    const row = aoa[r] || [];
-    const ne = iNe !== -1 ? String(row[iNe] ?? "").trim() : "";
-    if (!ne) continue;
-    rows.push({
-      ne,
-      vendor: iVendor !== -1 ? String(row[iVendor] ?? "").trim() : "",
-      neType: iType !== -1 ? String(row[iType] ?? "").trim() : "",
-      status: iStatus !== -1 ? String(row[iStatus] ?? "").trim() : "",
-      hall: iHall !== -1 ? String(row[iHall] ?? "").trim() : "",
-      exchange: iExch !== -1 ? String(row[iExch] ?? "").trim() : "",
-      governorate: iGov !== -1 ? String(row[iGov] ?? "").trim() : "",
-    });
-  }
-  return { rows, fileName };
-}
+  parseWorkbook,
+  parseShelves,
+  restorationDays,
+  grandTotalsOf,
+  computeCircuitSummary,
+  computeShelvesStats,
+  stationShelvesOf,
+  computeCategoryRows,
+  defaultAssignments,
+  round2,
+  CATEGORIES,
+  DISPLAY_TYPES,
+  UNASSIGNED,
+  type Assignments,
+  type CategoryComputed,
+  type ParsedWorkbook,
+  type ShelvesData,
+  type StatsMap,
+} from "./lib/parse";
 
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
-const fmtNum = (n: number) => (Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "0");
-const fmtCap = (n: number) => (Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "0");
+const fmtNum = (n: number) =>
+  Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "0";
+const fmtCap = (n: number) =>
+  Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "0";
 const fmtPct = (n: number) => (Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "0%");
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
-/** Restoration days: default 2, +1 per extra 40 affected services. */
-function restorationDays(affected: number): number {
-  if (affected <= 40) return 2;
-  return 2 + Math.ceil((affected - 40) / 40);
-}
-
-function sumStat(names: string[], stats: StatsMap, key: SheetKey): StatBucket {
-  let count = 0;
-  let cap = 0;
-  for (const n of names) {
-    const s = stats[n];
-    if (!s) continue;
-    count += s[key].count;
-    cap += s[key].cap;
-  }
-  return { count, cap };
-}
 
 const LS_SHELVES = "cmf-shelves";
 const LS_TEMPLATE = "cmf-template";
@@ -444,15 +118,13 @@ export default function App() {
         const wb = XLSX.read(data, { type: "array" });
         const result = parseWorkbook(wb);
         if (result.matchedSheets === 0) {
-          setError("No sheet names matched Terminated / Back to Back / Not_Protected. Check the workbook's sheet names.");
+          setError(
+            "No sheet names matched Terminated / Back to Back / Not_Protected. Check the workbook's sheet names.",
+          );
           return;
         }
-        const initialAssignments: Assignments = {};
-        Object.keys(result.stats).forEach((name) => {
-          initialAssignments[name] = defaultCategory(name) || UNASSIGNED;
-        });
         setParsed(result);
-        setAssignments(initialAssignments);
+        setAssignments(defaultAssignments(result));
         setFileName(file.name);
       } catch {
         setError("Couldn't read that file. Make sure it's a valid .xlsx workbook.");
@@ -507,107 +179,39 @@ export default function App() {
   };
 
   const customers = parsed ? Object.keys(parsed.stats) : [];
-  const totalOf = (s: CustomerStat) => DISPLAY_TYPES.reduce((acc, t) => acc + s[t.key].count, 0);
+  const totalOf = (s: StatsMap[string]) =>
+    DISPLAY_TYPES.reduce((acc, t) => acc + s[t.key].count, 0);
 
-  const grandTotals = useMemo(() => {
-    if (!parsed) return null;
-    const byType = {} as Record<SheetKey, StatBucket>;
-    DISPLAY_TYPES.forEach((t) => {
-      byType[t.key] = sumStat(customers, parsed.stats, t.key);
-    });
-    return byType;
-  }, [parsed, customers]);
+  const grandTotals = useMemo(
+    () => (parsed ? grandTotalsOf(parsed) : null),
+    [parsed],
+  );
 
-  // Headline circuit-impact figures. Pass-through / Back-to-Back counts come
-  // from the workbook's own Summary tab; Terminated is counted from its tab.
-  const circuitSummary = useMemo(() => {
-    if (!parsed || !grandTotals) return null;
-    const s = parsed.summary;
-    const passThroughUnprotected = s.passThroughUnprotected ?? grandTotals.notp.count;
-    const backToBackAffected = s.backToBackAffected ?? grandTotals.b2b.count;
-    const terminated = grandTotals.term.count;
-    const affectedCircuits = passThroughUnprotected + backToBackAffected + terminated;
-    const protectedService = (s.passThroughProtected ?? parsed.protectedRows) + (s.passThroughAson ?? parsed.asonRows);
-    const passThroughProtectedOnly = s.passThroughProtected ?? parsed.protectedRows;
-    const passThroughAsonOnly = s.passThroughAson ?? parsed.asonRows;
-    const passThroughUnprotectedCap = grandTotals.notp.cap;
-    const backToBackAffectedCap = grandTotals.b2b.cap;
-    const terminatedCap = grandTotals.term.cap;
-    const affectedCircuitsCap = passThroughUnprotectedCap + backToBackAffectedCap + terminatedCap;
-    const backToBackPlusTerminated = backToBackAffected + terminated;
-    const backToBackPlusTerminatedCap = backToBackAffectedCap + terminatedCap;
-    const totalCap = grandTotals.term.cap + grandTotals.b2b.cap + grandTotals.notp.cap;
-    const pctOfTotal = (cap: number) => (totalCap ? cap / totalCap : 0);
-    return {
-      passThroughUnprotected,
-      backToBackAffected,
-      terminated,
-      affectedCircuits,
-      protectedService,
-      passThroughProtectedOnly,
-      passThroughAsonOnly,
-      passThroughUnprotectedCap,
-      backToBackAffectedCap,
-      terminatedCap,
-      affectedCircuitsCap,
-      backToBackPlusTerminated,
-      backToBackPlusTerminatedCap,
-      passThroughUnprotectedPct: pctOfTotal(passThroughUnprotectedCap),
-      backToBackAffectedPct: pctOfTotal(backToBackAffectedCap),
-      terminatedPct: pctOfTotal(terminatedCap),
-      backToBackPlusTerminatedPct: pctOfTotal(backToBackPlusTerminatedCap),
-      affectedCircuitsPct: pctOfTotal(affectedCircuitsCap),
-      summaryFound: s.found,
-    };
-  }, [parsed, grandTotals]);
+  const circuitSummary = useMemo(
+    () => (parsed && grandTotals ? computeCircuitSummary(parsed, grandTotals) : null),
+    [parsed, grandTotals],
+  );
 
   // Shelves for this station only (Exchange + Governorate — names repeat).
-  const stationShelves = useMemo(() => {
-    if (!shelves || !parsed) return [];
-    return shelves.rows.filter(
-      (r) => r.exchange === parsed.exchange && r.governorate === parsed.governorate,
-    );
-  }, [shelves, parsed]);
+  const stationShelves = useMemo(
+    () => (parsed ? stationShelvesOf(shelves, parsed) : []),
+    [shelves, parsed],
+  );
 
-  const shelvesStats = useMemo(() => {
-    // Hall names vary by ة/ه and ى/ي spelling in the report — normalise
-    // before de-duplicating, or one hall counts as two.
-    const normHall = (h: string) =>
-      h.trim().replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ");
-    const halls = new Set(stationShelves.map((r) => normHall(r.hall)).filter(Boolean));
-    const equipmentMap = new Map<string, PptxEquipmentItem>();
-    for (const r of stationShelves) {
-      const vendor = r.vendor.toUpperCase();
-      const v: PptxEquipmentItem["vendor"] =
-        vendor === "HUAWEI" ? "Huawei" : vendor === "ZTE" ? "ZTE" : "Nokia";
-      const key = `${v}|${r.neType}`;
-      const existing = equipmentMap.get(key);
-      if (existing) existing.count += 1;
-      else equipmentMap.set(key, { vendor: v, shelfType: r.neType, count: 1 });
-    }
-    return {
-      halls: halls.size,
-      devices: stationShelves.length,
-      equipment: Array.from(equipmentMap.values()),
-    };
-  }, [stationShelves]);
+  const shelvesStats = useMemo(() => computeShelvesStats(stationShelves), [stationShelves]);
 
-  const categoryRows: CategoryComputed[] = useMemo(() => {
-    if (!parsed) return [];
-    return CATEGORIES.map((cat) => {
-      const names = customers.filter((n) => assignments[n] === cat.label);
-      const byType = {} as Record<SheetKey, StatBucket>;
-      DISPLAY_TYPES.forEach((t) => {
-        byType[t.key] = sumStat(names, parsed.stats, t.key);
-      });
-      const totalCount = DISPLAY_TYPES.reduce((acc, t) => acc + byType[t.key].count, 0);
-      const totalCap = DISPLAY_TYPES.reduce((acc, t) => acc + byType[t.key].cap, 0);
-      return { ...cat, names, byType, totalCount, totalCap };
-    });
-  }, [parsed, customers, assignments]);
+  const categoryRows: CategoryComputed[] = useMemo(
+    () => (parsed ? computeCategoryRows(parsed, customers, assignments) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [parsed, customers, assignments],
+  );
 
-  const grandTotalCount = grandTotals ? DISPLAY_TYPES.reduce((acc, t) => acc + grandTotals[t.key].count, 0) : 0;
-  const grandTotalCap = grandTotals ? DISPLAY_TYPES.reduce((acc, t) => acc + grandTotals[t.key].cap, 0) : 0;
+  const grandTotalCount = grandTotals
+    ? DISPLAY_TYPES.reduce((acc, t) => acc + grandTotals[t.key].count, 0)
+    : 0;
+  const grandTotalCap = grandTotals
+    ? DISPLAY_TYPES.reduce((acc, t) => acc + grandTotals[t.key].cap, 0)
+    : 0;
 
   const unassignedNames = useMemo(() => {
     if (!parsed) return [];
@@ -616,6 +220,7 @@ export default function App() {
       ? list.filter((n) => n.toLowerCase().includes(search.trim().toLowerCase()))
       : list;
     return filtered.sort((a, b) => totalOf(parsed.stats[b]) - totalOf(parsed.stats[a]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customers, assignments, search, parsed]);
 
   const moveCustomer = (name: string, label: string) => {
@@ -624,11 +229,7 @@ export default function App() {
 
   const resetAll = () => {
     if (!parsed) return;
-    const initial: Assignments = {};
-    Object.keys(parsed.stats).forEach((name) => {
-      initial[name] = defaultCategory(name) || UNASSIGNED;
-    });
-    setAssignments(initial);
+    setAssignments(defaultAssignments(parsed));
   };
 
   const days = circuitSummary ? restorationDays(circuitSummary.affectedCircuits) : 2;
@@ -682,7 +283,9 @@ export default function App() {
       setExportMsg(`Exported ${exportFileName}`);
     } catch (err) {
       console.error(err);
-      setExportMsg("Couldn't generate the PowerPoint. Check that the template is the crisis-management .pptx file.");
+      setExportMsg(
+        "Couldn't generate the PowerPoint. Check that the template is the crisis-management .pptx file.",
+      );
     } finally {
       setExporting(false);
     }
@@ -691,9 +294,9 @@ export default function App() {
   const exportWorkbook = () => {
     if (!parsed || !grandTotals) return;
     const nTypes = DISPLAY_TYPES.length;
-    const rows: (string | number)[][] = [];
     const circuitsSpan = nTypes + 2;
     const capSpan = nTypes + 2;
+    const rows: (string | number)[][] = [];
     rows.push([
       "",
       "Number of Circuits",
@@ -784,7 +387,12 @@ export default function App() {
           round2(circuitSummary.backToBackAffectedCap),
           circuitSummary.backToBackAffectedPct,
         ],
-        ["Terminated", circuitSummary.terminated, round2(circuitSummary.terminatedCap), circuitSummary.terminatedPct],
+        [
+          "Terminated",
+          circuitSummary.terminated,
+          round2(circuitSummary.terminatedCap),
+          circuitSummary.terminatedPct,
+        ],
         [
           "Back-to-Back + Terminated",
           circuitSummary.backToBackPlusTerminated,
@@ -815,13 +423,17 @@ export default function App() {
   const copyTable = async () => {
     if (!parsed) return;
     const lines: string[] = [
-      ["Group", "Customer", "Circuits", "Capacity (Gbps)", "Impact % - Count", "Impact % - Capacity"].join("\t"),
+      ["Group", "Customer", "Circuits", "Capacity (Gbps)", "Impact % - Count", "Impact % - Capacity"].join(
+        "\t",
+      ),
     ];
     categoryRows.forEach((cat) => {
       const pctCount = grandTotalCount ? cat.totalCount / grandTotalCount : 0;
       const pctCap = grandTotalCap ? cat.totalCap / grandTotalCap : 0;
       lines.push(
-        [cat.group || "", cat.label, String(cat.totalCount), fmtCap(cat.totalCap), fmtPct(pctCount), fmtPct(pctCap)].join("\t"),
+        [cat.group || "", cat.label, String(cat.totalCount), fmtCap(cat.totalCap), fmtPct(pctCount), fmtPct(pctCap)].join(
+          "\t",
+        ),
       );
     });
     lines.push(["", "Total", String(grandTotalCount), fmtCap(grandTotalCap), "100%", "100%"].join("\t"));
@@ -862,7 +474,9 @@ export default function App() {
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">Crisis Management File</h1>
-                <p className="text-sm text-slate-500">Turn Shelves + Impacted Services workbooks into the crisis PowerPoint</p>
+                <p className="text-sm text-slate-500">
+                  Turn Shelves + Impacted Services workbooks into the crisis PowerPoint
+                </p>
               </div>
             </div>
             <div className="h-1 w-full rounded-full bg-gradient-to-r from-burnt via-sand to-skyblue mb-8" />
@@ -1055,7 +669,8 @@ export default function App() {
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>
               Couldn&apos;t recognize the capacity of {parsed.unknownServices.length} service type
-              {parsed.unknownServices.length > 1 ? "s" : ""}, counted as 0 Gbps: {parsed.unknownServices.join(", ")}
+              {parsed.unknownServices.length > 1 ? "s" : ""}, counted as 0 Gbps:{" "}
+              {parsed.unknownServices.join(", ")}
             </span>
           </div>
         </div>
@@ -1164,7 +779,9 @@ export default function App() {
             <div className="flex items-center justify-between mb-3">
               <p className="text-base font-semibold text-slate-900">Circuit impact summary</p>
               {!circuitSummary.summaryFound && (
-                <span className="text-xs text-slate-400">No Summary tab found — Pass-through/Back-to-Back totals unavailable</span>
+                <span className="text-xs text-slate-400">
+                  No Summary tab found — Pass-through/Back-to-Back totals unavailable
+                </span>
               )}
             </div>
             <div className="grid grid-cols-4 gap-4">
@@ -1202,18 +819,25 @@ export default function App() {
                 label="Passing-Through ASON Protected Circuits"
                 value={fmtNum(circuitSummary.passThroughAsonOnly)}
               />
-              <SummaryCard label="Protected service (both, combined)" value={fmtNum(circuitSummary.protectedService)} />
+              <SummaryCard
+                label="Protected service (both, combined)"
+                value={fmtNum(circuitSummary.protectedService)}
+              />
             </div>
             <p className="text-xs text-slate-400 mt-3">
-              Percentages show each metric&apos;s traffic as a share of total traffic across all circuits ({fmtCap(grandTotalCap)} Gbps) —
-              not an average.
+              Percentages show each metric&apos;s traffic as a share of total traffic across all circuits (
+              {fmtCap(grandTotalCap)} Gbps) — not an average.
             </p>
           </div>
           <div className="grid grid-cols-4 gap-4 mt-4">
             <SummaryCard label="Total circuits" value={fmtNum(grandTotalCount)} />
             <SummaryCard label="Total capacity" value={`${fmtCap(grandTotalCap)} Gbps`} />
             <SummaryCard label="Customers found" value={fmtNum(customers.length)} />
-            <SummaryCard label="Unassigned" value={fmtNum(unassignedNames.length)} accent={unassignedNames.length > 0} />
+            <SummaryCard
+              label="Unassigned"
+              value={fmtNum(unassignedNames.length)}
+              accent={unassignedNames.length > 0}
+            />
           </div>
         </div>
       )}
@@ -1310,7 +934,11 @@ function StatTile({
   return (
     <div
       className={`bg-white border border-sand rounded-xl px-4 py-3 shadow-tile ${
-        accent === "burnt" ? "border-l-4 border-l-burnt" : accent === "sky" ? "border-l-4 border-l-skyblue" : ""
+        accent === "burnt"
+          ? "border-l-4 border-l-burnt"
+          : accent === "sky"
+            ? "border-l-4 border-l-skyblue"
+            : ""
       }`}
     >
       <p className="text-xs text-slate-500 mb-1">{label}</p>

@@ -80,3 +80,25 @@ Follow the prompts. Vercel auto-detects this as a Vite project
 
 No environment variables or backend are required — everything runs
 client-side in the browser.
+
+## Rebuild (2026-12-04)
+
+The app was rewritten from scratch (`src/lib/parse.ts` for workbook
+parsing, `src/lib/pptx.ts` for the PowerPoint generator, `src/App.tsx`
+for the UI) to fix the bugs found in the user's exported `1.pptx`:
+
+- Slide 6 numbers are replaced even when they sit inside a combined run
+  such as `(8 circuits.)` or `(5 Giga .)` — the old code only replaced a
+  purely-numeric run and left those values untouched.
+- Slide 11 deletes all existing data rows first, then appends fresh
+  equipment rows — the old code appended to the template's rows, so a
+  re-used template kept stale equipment.
+- `Edfa` / `ادفا` in the template text is replaced by the new station
+  name, like the template station name is.
+- Slide 5 writes `خلال {days} يوم` with a space after خلال.
+- Slide 3 replaces only the value shape's run — the `عدد الحلقات` label
+  can no longer be overwritten when the rings value shape has no run.
+
+Verified end-to-end in Node against both real stations (الغنيمية and
+نزلة عماره) with the real template, plus a synthetic template variant
+with combined slide-6 runs and an empty rings value shape.

@@ -4,6 +4,20 @@ import JSZip from "jszip";
 // PowerPoint generation: fill the user's own template (upload.pptx) by
 // editing its slide XML in the browser. Pure string surgery on the XML
 // (no DOMParser) so the same code also runs in Node for testing.
+//
+// Fixes vs the previous port (all proven against the user's exported 1.pptx):
+//  1. Slide 6 numbers are replaced even when they sit INSIDE a combined run
+//     like "(8 circuits.)" or "(5 Giga .)" — the old code only replaced a
+//     purely-numeric <a:t> run and left those untouched.
+//  2. Slide 11 deletes ALL existing data rows first, then appends fresh
+//     rows — the old code appended to whatever the template already had,
+//     so a re-used template kept stale equipment rows.
+//  3. "Edfa" (and "ادفا") in the template text is replaced by the new
+//     station name, like the template station name is.
+//  4. Slide 5 writes "خلال {days} يوم" WITH a space after خلال.
+//  5. Slide 3 replaces only the VALUE shape's run — never the label shape:
+//     the old code searched for the first <a:t> after the shape name, which
+//     clobbered the "عدد الحلقات" label when the value shape had no run.
 // ---------------------------------------------------------------------------
 
 export interface PptxCategoryRow {
@@ -22,7 +36,7 @@ export interface PptxEquipmentItem {
 }
 
 export interface PptxFillData {
-  /** New station name, e.g. الغنيمية — also the export file name. */
+  /** New station name, e.g. نزلة عماره — also the export file name. */
   stationName: string;
   /** Station name as it appears inside the template, e.g. الغنيمية. */
   templateStationName: string;
@@ -52,16 +66,45 @@ const esc = (s: string) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
-/** Replace the text of the first <a:t> run inside the shape named `name`. */
+const NUM_RUN = /^\s*\d+(?:\.\d+)?\s*$/;
+
+/**
+ * Set the value of the shape named `name` (e.g. "TextBox 27") on a slide.
+ * The replacement is BOUNDED to that shape's own <p:sp> element: only a
+ * run inside the shape that is purely numeric (or empty) is replaced, so a
+ * neighbouring label shape (e.g. "عدد الحلقات" in TextBox 28) can never be
+ * touched. If the shape has no numeric/empty run and the value is non-empty,
+ * a run is inserted into its first paragraph instead of reaching into the
+ * next shape.
+ */
 function setShapeText(xml: string, name: string, value: string): string {
   const marker = `name="${name}"`;
-  const at = xml.indexOf(marker);
-  if (at === -1) return xml;
-  const open = xml.indexOf("<a:t>", at);
-  if (open === -1) return xml;
-  const close = xml.indexOf("</a:t>", open);
-  if (close === -1) return xml;
-  return xml.slice(0, open + 5) + esc(value) + xml.slice(close);
+  const markerAt = xml.indexOf(marker);
+  if (markerAt === -1) return xml;
+  // Find the <p:sp> element that contains this marker.
+  const spStart = xml.lastIndexOf("<p:sp>", markerAt);
+  const spEnd = xml.indexOf("</p:sp>", markerAt);
+  if (spStart === -1 || spEnd === -1) return xml;
+  const block = xml.slice(spStart, spEnd + "</p:sp>".length);
+  let replaced = false;
+  const newBlock = block.replace(/<a:t>([\s\S]*?)<\/a:t>/g, (m, text: string) => {
+    if (!replaced && (NUM_RUN.test(text) || text === "")) {
+      replaced = true;
+      return `<a:t>${esc(value)}</a:t>`;
+    }
+    return m;
+  });
+  if (replaced) return xml.slice(0, spStart) + newBlock + xml.slice(spEnd + "</p:sp>".length);
+  if (value === "") return xml;
+  // No numeric/empty run in the shape: insert a run into its first paragraph.
+  const pAt = block.search(/<a:p>/);
+  if (pAt === -1) return xml;
+  const afterP = pAt + "<a:p>".length;
+  const pPr = block.slice(afterP).match(/^<a:pPr[^>]*\/>/);
+  const insertAt = afterP + (pPr ? pPr[0].length : 0);
+  const run = `<a:r><a:rPr lang="en-US" dirty="0"/><a:t>${esc(value)}</a:t></a:r>`;
+  const fixed = block.slice(0, insertAt) + run + block.slice(insertAt);
+  return xml.slice(0, spStart) + fixed + xml.slice(spEnd + "</p:sp>".length);
 }
 
 /** Split an <a:tbl>...</a:tbl> block into its <a:tr> row chunks. */
@@ -93,12 +136,19 @@ function setCellText(cellXml: string, value: string): string {
   });
 }
 
-/** Replace the first purely-numeric <a:t> run inside a cell chunk. */
-function setFirstNumeric(cellXml: string, value: string): string {
-  return cellXml.replace(
-    /<a:t>\s*\d+(?:\.\d+)?\s*<\/a:t>/,
-    `<a:t>${esc(value)}</a:t>`,
-  );
+/**
+ * Replace the FIRST number occurring anywhere in a table cell's runs with
+ * `value`, keeping the surrounding text. Handles both a standalone numeric
+ * run ("8") and a combined run ("(8 circuits.)" -> "(13 circuits.)",
+ * "(5 Giga .)" -> "(1 Giga .)").
+ */
+function setFirstNumber(cellXml: string, value: string): string {
+  let done = false;
+  return cellXml.replace(/<a:t>([\s\S]*?)<\/a:t>/g, (m, text: string) => {
+    if (done || !/\d/.test(text)) return m;
+    done = true;
+    return `<a:t>${esc(text.replace(/\d+(?:\.\d+)?/, value))}</a:t>`;
+  });
 }
 
 function rebuildTable(tblXml: string, rows: string[]): string {
@@ -171,8 +221,8 @@ function fillSlide6(xml: string, d: PptxFillData): string {
     if (ri === 0 || ri > 4) return row;
     const cells = splitCells(row);
     if (cells.length < 2) return row;
-    cells[0] = setFirstNumeric(cells[0], values[ri - 1]);
-    if (ri === 4) cells[1] = setFirstNumeric(cells[1], `${d.restorationDays} `);
+    cells[0] = setFirstNumber(cells[0], values[ri - 1]);
+    if (ri === 4) cells[1] = setFirstNumber(cells[1], String(d.restorationDays));
     let ci = 0;
     return row.replace(/<a:tc[\s>][\s\S]*?<\/a:tc>/g, () => cells[ci++] ?? "");
   });
@@ -184,6 +234,10 @@ function fillSlide11(xml: string, d: PptxFillData): string {
   if (!tbl) return xml;
   const rows = splitRows(tbl);
   if (rows.length < 2) return xml;
+  // Keep ONLY the two header rows — delete every existing data row first,
+  // otherwise a re-used template keeps stale equipment rows.
+  const headerRows = rows.slice(0, 2);
+  const templateRow = rows[rows.length - 1];
   const vendors: PptxEquipmentItem["vendor"][] = ["Huawei", "Nokia", "ZTE"];
   const byVendor = vendors.map((v) =>
     d.equipment
@@ -191,7 +245,6 @@ function fillSlide11(xml: string, d: PptxFillData): string {
       .sort((a, b) => b.count - a.count || a.shelfType.localeCompare(b.shelfType)),
   );
   const maxRows = Math.max(0, ...byVendor.map((l) => l.length));
-  const templateRow = rows[rows.length - 1];
   const newRows: string[] = [];
   for (let r = 0; r < maxRows; r++) {
     const texts: string[] = [];
@@ -206,9 +259,12 @@ function fillSlide11(xml: string, d: PptxFillData): string {
       ),
     );
   }
-  // Append the new rows before the closing </a:tbl> (replace() alone
-  // cannot add rows — it only swaps existing matches).
-  return xml.replace(tbl, tbl.replace(/<\/a:tbl>/, `${newRows.join("")}</a:tbl>`));
+  // Rebuild the table: keep the <a:tblPr>/<a:tblGrid> head, then the header
+  // rows and the fresh data rows — no old data rows survive.
+  const gridEnd = tbl.indexOf("</a:tblGrid>");
+  const head =
+    gridEnd !== -1 ? tbl.slice(0, gridEnd + "</a:tblGrid>".length) : tbl.slice(0, tbl.indexOf("<a:tr"));
+  return xml.replace(tbl, `${head}${headerRows.join("")}${newRows.join("")}</a:tbl>`);
 }
 
 /** Fill the template and return the finished .pptx bytes. */
@@ -217,8 +273,6 @@ export async function generatePresentation(
   d: PptxFillData,
 ): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(template);
-  const bbTermCap = d.backToBackCap + d.terminatedCap;
-  void bbTermCap;
 
   const edit = async (path: string, fn: (xml: string) => string) => {
     const file = zip.file(path);
@@ -228,10 +282,13 @@ export async function generatePresentation(
   };
 
   // 1. Replace the template station name everywhere (slides + SmartArt).
+  // "Edfa" / "ادفا" appear in the template's slide-6 text ("rings doesn't
+  // contain Edfa", "away from Edfa Site") and are replaced by the new
+  // station name as well.
   if (d.templateStationName.trim() && d.stationName.trim()) {
     const oldName = d.templateStationName.trim();
     const variant = oldName.replace(/ة$/, "ه").replace(/ه$/, "ة");
-    const names = [...new Set([oldName, variant])];
+    const names = [...new Set([oldName, variant, "Edfa", "ادفا"])];
     for (const path of Object.keys(zip.files)) {
       if (!path.endsWith(".xml")) continue;
       const file = zip.file(path);
@@ -252,9 +309,9 @@ export async function generatePresentation(
   await edit("ppt/slides/slide4.xml", (x) => fillSlide4(x, d));
   await edit("ppt/slides/slide6.xml", (x) => fillSlide6(x, d));
   await edit("ppt/slides/slide11.xml", (x) => fillSlide11(x, d));
-  // Restoration days on slides 5 and 10 (single-run Arabic sentences).
+  // Restoration days on slides 5 and 10 — with a space after خلال.
   await edit("ppt/slides/slide5.xml", (x) =>
-    x.replace(/خلال\s*\d+\s*يوم/, `خلال${d.restorationDays} يوم`),
+    x.replace(/خلال\s*\d+\s*يوم/, `خلال ${d.restorationDays} يوم`),
   );
   await edit("ppt/slides/slide10.xml", (x) =>
     x.replace(/خلال\s*\(\d+\s*يوم\)/, `خلال (${d.restorationDays} يوم)`),
