@@ -279,6 +279,33 @@ export default function App() {
     const protectedService = o.protectedService ?? (passThroughProtectedOnly + passThroughAsonOnly);
     const backToBackPlusTerminated =
       o.backToBackPlusTerminated ?? (backToBackAffected + terminated);
+    // Capacities follow edited counts: each group's capacity scales
+    // proportionally to its file average (file capacity / file count ×
+    // edited count). With no file circuits in a group there is no average,
+    // so the file capacity stays as it is.
+    const scaleCap = (fileCap: number, fileCount: number, editedCount: number) =>
+      fileCount > 0 ? (fileCap * editedCount) / fileCount : fileCap;
+    const passThroughUnprotectedCap = scaleCap(
+      circuitSummary.passThroughUnprotectedCap,
+      circuitSummary.passThroughUnprotected,
+      passThroughUnprotected,
+    );
+    const backToBackAffectedCap = scaleCap(
+      circuitSummary.backToBackAffectedCap,
+      circuitSummary.backToBackAffected,
+      backToBackAffected,
+    );
+    const terminatedCap = scaleCap(
+      circuitSummary.terminatedCap,
+      circuitSummary.terminated,
+      terminated,
+    );
+    const affectedCircuitsCap =
+      passThroughUnprotectedCap + backToBackAffectedCap + terminatedCap;
+    const backToBackPlusTerminatedCap = backToBackAffectedCap + terminatedCap;
+    // Percentages are shares of the (scaled) total affected traffic, so
+    // they are recomputed from the scaled capacities.
+    const pctOfEffTotal = (cap: number) => (affectedCircuitsCap ? cap / affectedCircuitsCap : 0);
     return {
       halls: o.halls ?? shelvesStats.halls,
       devices: o.devices ?? shelvesStats.devices,
@@ -290,6 +317,16 @@ export default function App() {
       passThroughAsonOnly,
       protectedService,
       backToBackPlusTerminated,
+      passThroughUnprotectedCap,
+      backToBackAffectedCap,
+      terminatedCap,
+      affectedCircuitsCap,
+      backToBackPlusTerminatedCap,
+      passThroughUnprotectedPct: pctOfEffTotal(passThroughUnprotectedCap),
+      backToBackAffectedPct: pctOfEffTotal(backToBackAffectedCap),
+      terminatedPct: pctOfEffTotal(terminatedCap),
+      backToBackPlusTerminatedPct: pctOfEffTotal(backToBackPlusTerminatedCap),
+      affectedCircuitsPct: pctOfEffTotal(affectedCircuitsCap),
     };
   }, [circuitSummary, shelvesStats, overrides]);
 
@@ -387,10 +424,10 @@ export default function App() {
         passThroughUnprotected: eff.passThroughUnprotected,
         backToBackAffected: eff.backToBackAffected,
         terminated: eff.terminated,
-        terminatedCap: round2(circuitSummary.terminatedCap),
-        backToBackCap: round2(circuitSummary.backToBackAffectedCap),
+        terminatedCap: round2(eff.terminatedCap),
+        backToBackCap: round2(eff.backToBackAffectedCap),
         affectedCircuits: eff.affectedCircuits,
-        affectedCap: round2(circuitSummary.affectedCircuitsCap),
+        affectedCap: round2(eff.affectedCircuitsCap),
         asonProtected: eff.passThroughAsonOnly,
         protectedService: eff.protectedService,
         categories,
@@ -961,35 +998,35 @@ export default function App() {
               <SummaryCard
                 label="Pass-through Unprotected"
                 value={fmtNum(eff?.passThroughUnprotected ?? circuitSummary.passThroughUnprotected)}
-                sublabel={`${fmtCap(circuitSummary.passThroughUnprotectedCap)} Gbps · ${fmtPct(circuitSummary.passThroughUnprotectedPct)}`}
+                sublabel={`${fmtCap(eff?.passThroughUnprotectedCap ?? circuitSummary.passThroughUnprotectedCap)} Gbps · ${fmtPct(eff?.passThroughUnprotectedPct ?? circuitSummary.passThroughUnprotectedPct)}`}
                 editable
                 onCommit={(v) => setOverride("passThroughUnprotected", v)}
               />
               <SummaryCard
                 label="Back-to-Back Affected"
                 value={fmtNum(eff?.backToBackAffected ?? circuitSummary.backToBackAffected)}
-                sublabel={`${fmtCap(circuitSummary.backToBackAffectedCap)} Gbps · ${fmtPct(circuitSummary.backToBackAffectedPct)}`}
+                sublabel={`${fmtCap(eff?.backToBackAffectedCap ?? circuitSummary.backToBackAffectedCap)} Gbps · ${fmtPct(eff?.backToBackAffectedPct ?? circuitSummary.backToBackAffectedPct)}`}
                 editable
                 onCommit={(v) => setOverride("backToBackAffected", v)}
               />
               <SummaryCard
                 label="Terminated"
                 value={fmtNum(eff?.terminated ?? circuitSummary.terminated)}
-                sublabel={`${fmtCap(circuitSummary.terminatedCap)} Gbps · ${fmtPct(circuitSummary.terminatedPct)}`}
+                sublabel={`${fmtCap(eff?.terminatedCap ?? circuitSummary.terminatedCap)} Gbps · ${fmtPct(eff?.terminatedPct ?? circuitSummary.terminatedPct)}`}
                 editable
                 onCommit={(v) => setOverride("terminated", v)}
               />
               <SummaryCard
                 label="Back-to-Back + Terminated"
                 value={fmtNum(eff?.backToBackPlusTerminated ?? circuitSummary.backToBackPlusTerminated)}
-                sublabel={`${fmtCap(circuitSummary.backToBackPlusTerminatedCap)} Gbps · ${fmtPct(circuitSummary.backToBackPlusTerminatedPct)}`}
+                sublabel={`${fmtCap(eff?.backToBackPlusTerminatedCap ?? circuitSummary.backToBackPlusTerminatedCap)} Gbps · ${fmtPct(eff?.backToBackPlusTerminatedPct ?? circuitSummary.backToBackPlusTerminatedPct)}`}
                 editable
                 onCommit={(v) => setOverride("backToBackPlusTerminated", v)}
               />
               <SummaryCard
                 label="Affected circuits"
                 value={fmtNum(eff?.affectedCircuits ?? circuitSummary.affectedCircuits)}
-                sublabel={`${fmtCap(circuitSummary.affectedCircuitsCap)} Gbps · ${fmtPct(circuitSummary.affectedCircuitsPct)}`}
+                sublabel={`${fmtCap(eff?.affectedCircuitsCap ?? circuitSummary.affectedCircuitsCap)} Gbps · ${fmtPct(eff?.affectedCircuitsPct ?? circuitSummary.affectedCircuitsPct)}`}
                 accent="burnt"
                 editable
                 onCommit={(v) => setOverride("affectedCircuits", v)}
@@ -1018,7 +1055,7 @@ export default function App() {
             </div>
             <p className="text-xs text-slate-400 mt-3">
               Percentages show each metric&apos;s traffic as a share of total traffic across all circuits (
-              {fmtCap(grandTotalCap)} Gbps) — not an average.
+              {fmtCap(eff?.affectedCircuitsCap ?? grandTotalCap)} Gbps) — not an average.
             </p>
           </div>
           <div className="grid grid-cols-4 gap-4 mt-4">
