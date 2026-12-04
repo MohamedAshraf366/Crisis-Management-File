@@ -66,6 +66,55 @@ function base64ToBuf(b64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+// Keys for numbers the user can override by clicking a tile/card. One
+// override per displayed number; the slide-3 "affected" tile and the
+// "Affected circuits" summary card share affectedCircuits, and the
+// slide-3 "protected" tile shares protectedService with the combined card.
+type OverrideKey =
+  | "halls"
+  | "devices"
+  | "protectedService"
+  | "affectedCircuits"
+  | "passThroughUnprotected"
+  | "backToBackAffected"
+  | "terminated"
+  | "backToBackPlusTerminated"
+  | "passThroughProtectedOnly"
+  | "passThroughAsonOnly";
+type NumOverrides = Partial<Record<OverrideKey, number>>;
+
+// Click-to-edit pattern shared by StatTile and SummaryCard: click the
+// value to turn it into a number input in place; Enter/blur confirms,
+// Escape cancels, digits only. The commit receives the raw digits
+// ("" when the field was cleared) so the caller can decide the fallback.
+function useInlineNumberEdit(value: string, onCommit: (digits: string) => void) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  const startEdit = () => {
+    setDraft(value);
+    setEditing(true);
+  };
+  const commit = () => {
+    if (!editing) return;
+    setEditing(false);
+    onCommit(draft.replace(/[^0-9]/g, ""));
+  };
+  const cancel = () => {
+    setEditing(false);
+    setDraft(value);
+  };
+  return { editing, draft, setDraft, inputRef, startEdit, commit, cancel };
+}
+
 export default function App() {
   const [parsed, setParsed] = useState<ParsedWorkbook | null>(null);
   const [assignments, setAssignments] = useState<Assignments>({});
@@ -82,6 +131,11 @@ export default function App() {
   // Fill the slide-11 equipment table in the export. Default OFF: slide 11
   // then stays exactly as it is in the original template file.
   const [fillSlide11, setFillSlide11] = useState(false);
+  // Click-to-edit overrides for the numbers on the page. An edited value
+  // replaces the computed one on screen and in the PowerPoint export;
+  // clearing the field removes the override and restores the computed
+  // value (rings is the exception: it is a manual field defaulting to 0).
+  const [overrides, setOverrides] = useState<NumOverrides>({});
   const [templateStationName, setTemplateStationName] = useState("الغنيمية");
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState("");
@@ -131,6 +185,7 @@ export default function App() {
         }
         setParsed(result);
         setAssignments(defaultAssignments(result));
+        setOverrides({});
         setFileName(file.name);
       } catch {
         setError("Couldn't read that file. Make sure it's a valid .xlsx workbook.");
@@ -206,6 +261,55 @@ export default function App() {
 
   const shelvesStats = useMemo(() => computeShelvesStats(stationShelves), [stationShelves]);
 
+  // Effective numbers: computed values with the user's click-to-edit
+  // overrides applied. Sums auto-update from their components unless the
+  // sum itself was directly edited (a direct edit wins).
+  const eff = useMemo(() => {
+    if (!circuitSummary) return null;
+    const o = overrides;
+    const passThroughUnprotected =
+      o.passThroughUnprotected ?? circuitSummary.passThroughUnprotected;
+    const backToBackAffected = o.backToBackAffected ?? circuitSummary.backToBackAffected;
+    const terminated = o.terminated ?? circuitSummary.terminated;
+    const affectedCircuits =
+      o.affectedCircuits ?? (passThroughUnprotected + backToBackAffected + terminated);
+    const passThroughProtectedOnly =
+      o.passThroughProtectedOnly ?? circuitSummary.passThroughProtectedOnly;
+    const passThroughAsonOnly = o.passThroughAsonOnly ?? circuitSummary.passThroughAsonOnly;
+    const protectedService = o.protectedService ?? (passThroughProtectedOnly + passThroughAsonOnly);
+    const backToBackPlusTerminated =
+      o.backToBackPlusTerminated ?? (backToBackAffected + terminated);
+    return {
+      halls: o.halls ?? shelvesStats.halls,
+      devices: o.devices ?? shelvesStats.devices,
+      passThroughUnprotected,
+      backToBackAffected,
+      terminated,
+      affectedCircuits,
+      passThroughProtectedOnly,
+      passThroughAsonOnly,
+      protectedService,
+      backToBackPlusTerminated,
+    };
+  }, [circuitSummary, shelvesStats, overrides]);
+
+  // Set an override from an inline edit; an empty field clears it and the
+  // computed value from the file comes back.
+  const setOverride = (key: OverrideKey, digits: string) => {
+    if (digits === "") {
+      setOverrides((prev) => {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    } else {
+      const n = parseInt(digits, 10);
+      if (!Number.isFinite(n)) return;
+      setOverrides((prev) => ({ ...prev, [key]: n }));
+    }
+  };
+
   const categoryRows: CategoryComputed[] = useMemo(
     () => (parsed ? computeCategoryRows(parsed, customers, assignments) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -247,18 +351,20 @@ export default function App() {
     setError("");
     setRingsInput("0");
     setFillSlide11(false);
+    setOverrides({});
     setExportMsg("");
     setCopied(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const days = circuitSummary ? restorationDays(circuitSummary.affectedCircuits) : 2;
+  // Restoration days follow the (possibly edited) affected-circuits count.
+  const days = eff ? restorationDays(eff.affectedCircuits) : 2;
   const stationName = parsed?.exchange || "";
   const exportFileName = stationName ? `${stationName}.pptx` : "Crisis-Management.pptx";
   const canExportPptx = Boolean(parsed && templateBuf && circuitSummary);
 
   const exportPowerPoint = async () => {
-    if (!parsed || !templateBuf || !circuitSummary || !grandTotals) return;
+    if (!parsed || !templateBuf || !circuitSummary || !grandTotals || !eff) return;
     setExporting(true);
     setExportMsg("");
     try {
@@ -273,20 +379,20 @@ export default function App() {
       const bytes = await generatePresentation(templateBuf, {
         stationName,
         templateStationName: templateStationName || stationName,
-        halls: shelvesStats.halls,
+        halls: eff.halls,
         rings: ringsInput.trim() || "0",
-        devices: shelvesStats.devices,
-        protectedCount: circuitSummary.protectedService,
-        affectedCount: circuitSummary.affectedCircuits,
-        passThroughUnprotected: circuitSummary.passThroughUnprotected,
-        backToBackAffected: circuitSummary.backToBackAffected,
-        terminated: circuitSummary.terminated,
+        devices: eff.devices,
+        protectedCount: eff.protectedService,
+        affectedCount: eff.affectedCircuits,
+        passThroughUnprotected: eff.passThroughUnprotected,
+        backToBackAffected: eff.backToBackAffected,
+        terminated: eff.terminated,
         terminatedCap: round2(circuitSummary.terminatedCap),
         backToBackCap: round2(circuitSummary.backToBackAffectedCap),
-        affectedCircuits: circuitSummary.affectedCircuits,
+        affectedCircuits: eff.affectedCircuits,
         affectedCap: round2(circuitSummary.affectedCircuitsCap),
-        asonProtected: circuitSummary.passThroughAsonOnly,
-        protectedService: circuitSummary.protectedService,
+        asonProtected: eff.passThroughAsonOnly,
+        protectedService: eff.protectedService,
         categories,
         equipment: shelvesStats.equipment,
         fillSlide11,
@@ -688,7 +794,7 @@ export default function App() {
           {exportMsg && <p className="text-xs text-slate-500 mt-2">{exportMsg}</p>}
           <p className="text-xs text-slate-400 mt-2">
             Restoration time: {days} days (default 2 days, +1 day per extra 40 affected services).
-            Shelves for this station: {shelvesStats.devices} shelves, {shelvesStats.halls} hall
+            Shelves for this station: {eff?.devices ?? shelvesStats.devices} shelves, {eff?.halls ?? shelvesStats.halls} hall
             {shelves ? "" : " — upload the Shelves Report (TETX077) to fill halls and devices"}.
           </p>
         </div>
@@ -696,16 +802,38 @@ export default function App() {
 
       {/* Slide-3 statistics — halls, rings, devices, protected, affected */}
       <div className="max-w-7xl mx-auto px-6 pt-4 grid grid-cols-2 sm:grid-cols-5 gap-4">
-        <StatTile label="صالات التراسل" value={fmtNum(shelvesStats.halls)} />
+        <StatTile
+          label="صالات التراسل"
+          value={fmtNum(eff?.halls ?? shelvesStats.halls)}
+          editable
+          onCommit={(v) => setOverride("halls", v)}
+        />
         <StatTile
           label="عدد الحلقات"
           value={ringsInput.trim() || "0"}
           editable
-          onCommit={(v) => setRingsInput(v)}
+          onCommit={(v) => setRingsInput(v || "0")}
         />
-        <StatTile label="عدد الأجهزة" value={fmtNum(shelvesStats.devices)} />
-        <StatTile label="الخدمات المؤمنة" value={fmtNum(circuitSummary?.protectedService ?? 0)} accent="sky" />
-        <StatTile label="الخدمات المتأثرة" value={fmtNum(circuitSummary?.affectedCircuits ?? 0)} accent="burnt" />
+        <StatTile
+          label="عدد الأجهزة"
+          value={fmtNum(eff?.devices ?? shelvesStats.devices)}
+          editable
+          onCommit={(v) => setOverride("devices", v)}
+        />
+        <StatTile
+          label="الخدمات المؤمنة"
+          value={fmtNum(eff?.protectedService ?? circuitSummary?.protectedService ?? 0)}
+          accent="sky"
+          editable
+          onCommit={(v) => setOverride("protectedService", v)}
+        />
+        <StatTile
+          label="الخدمات المتأثرة"
+          value={fmtNum(eff?.affectedCircuits ?? circuitSummary?.affectedCircuits ?? 0)}
+          accent="burnt"
+          editable
+          onCommit={(v) => setOverride("affectedCircuits", v)}
+        />
       </div>
 
       {parsed.unknownServices.length > 0 && (
@@ -832,44 +960,60 @@ export default function App() {
             <div className="grid grid-cols-4 gap-4">
               <SummaryCard
                 label="Pass-through Unprotected"
-                value={fmtNum(circuitSummary.passThroughUnprotected)}
+                value={fmtNum(eff?.passThroughUnprotected ?? circuitSummary.passThroughUnprotected)}
                 sublabel={`${fmtCap(circuitSummary.passThroughUnprotectedCap)} Gbps · ${fmtPct(circuitSummary.passThroughUnprotectedPct)}`}
+                editable
+                onCommit={(v) => setOverride("passThroughUnprotected", v)}
               />
               <SummaryCard
                 label="Back-to-Back Affected"
-                value={fmtNum(circuitSummary.backToBackAffected)}
+                value={fmtNum(eff?.backToBackAffected ?? circuitSummary.backToBackAffected)}
                 sublabel={`${fmtCap(circuitSummary.backToBackAffectedCap)} Gbps · ${fmtPct(circuitSummary.backToBackAffectedPct)}`}
+                editable
+                onCommit={(v) => setOverride("backToBackAffected", v)}
               />
               <SummaryCard
                 label="Terminated"
-                value={fmtNum(circuitSummary.terminated)}
+                value={fmtNum(eff?.terminated ?? circuitSummary.terminated)}
                 sublabel={`${fmtCap(circuitSummary.terminatedCap)} Gbps · ${fmtPct(circuitSummary.terminatedPct)}`}
+                editable
+                onCommit={(v) => setOverride("terminated", v)}
               />
               <SummaryCard
                 label="Back-to-Back + Terminated"
-                value={fmtNum(circuitSummary.backToBackPlusTerminated)}
+                value={fmtNum(eff?.backToBackPlusTerminated ?? circuitSummary.backToBackPlusTerminated)}
                 sublabel={`${fmtCap(circuitSummary.backToBackPlusTerminatedCap)} Gbps · ${fmtPct(circuitSummary.backToBackPlusTerminatedPct)}`}
+                editable
+                onCommit={(v) => setOverride("backToBackPlusTerminated", v)}
               />
               <SummaryCard
                 label="Affected circuits"
-                value={fmtNum(circuitSummary.affectedCircuits)}
+                value={fmtNum(eff?.affectedCircuits ?? circuitSummary.affectedCircuits)}
                 sublabel={`${fmtCap(circuitSummary.affectedCircuitsCap)} Gbps · ${fmtPct(circuitSummary.affectedCircuitsPct)}`}
                 accent="burnt"
+                editable
+                onCommit={(v) => setOverride("affectedCircuits", v)}
               />
               <SummaryCard
                 label="Passing-Through Protected Circuits"
-                value={fmtNum(circuitSummary.passThroughProtectedOnly)}
+                value={fmtNum(eff?.passThroughProtectedOnly ?? circuitSummary.passThroughProtectedOnly)}
                 accent="sky"
+                editable
+                onCommit={(v) => setOverride("passThroughProtectedOnly", v)}
               />
               <SummaryCard
                 label="Passing-Through ASON Protected Circuits"
-                value={fmtNum(circuitSummary.passThroughAsonOnly)}
+                value={fmtNum(eff?.passThroughAsonOnly ?? circuitSummary.passThroughAsonOnly)}
                 accent="sky"
+                editable
+                onCommit={(v) => setOverride("passThroughAsonOnly", v)}
               />
               <SummaryCard
                 label="Protected service (both, combined)"
-                value={fmtNum(circuitSummary.protectedService)}
+                value={fmtNum(eff?.protectedService ?? circuitSummary.protectedService)}
                 accent="sky"
+                editable
+                onCommit={(v) => setOverride("protectedService", v)}
               />
             </div>
             <p className="text-xs text-slate-400 mt-3">
@@ -951,12 +1095,23 @@ function SummaryCard({
   value,
   sublabel,
   accent,
+  editable,
+  onCommit,
 }: {
   label: string;
   value: string;
   sublabel?: string;
   accent?: "burnt" | "sky";
+  editable?: boolean;
+  onCommit?: (v: string) => void;
 }) {
+  const { editing, draft, setDraft, inputRef, startEdit, commit, cancel } = useInlineNumberEdit(
+    value,
+    (digits) => onCommit?.(digits),
+  );
+  const handleStart = () => {
+    if (editable) startEdit();
+  };
   return (
     <div
       className={`rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card hover:-translate-y-0.5 transition-all ${
@@ -965,72 +1120,8 @@ function SummaryCard({
           : accent === "sky"
             ? "bg-[#F2F8FB] border border-skyblue/40 border-l-4 border-l-skyblue"
             : "bg-white border border-sandline"
-      }`}
-    >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{label}</p>
-      <p
-        className={`text-xl font-mono font-bold ${
-          accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
-        }`}
-      >
-        {value}
-      </p>
-      {sublabel && <p className="text-xs font-mono text-slate-400 mt-0.5">{sublabel}</p>}
-    </div>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  accent,
-  editable,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  accent?: "burnt" | "sky";
-  editable?: boolean;
-  onCommit?: (v: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const startEdit = () => {
-    if (!editable) return;
-    setDraft(value);
-    setEditing(true);
-  };
-
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [editing]);
-
-  const commit = () => {
-    if (!editing) return;
-    setEditing(false);
-    onCommit?.(draft.replace(/[^0-9]/g, "") || "0");
-  };
-
-  const cancel = () => {
-    setEditing(false);
-    setDraft(value);
-  };
-
-  return (
-    <div
-      className={`bg-card border border-sandline rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card transition-shadow ${
-        accent === "burnt"
-          ? "border-l-4 border-l-burnt"
-          : accent === "sky"
-            ? "border-l-4 border-l-skyblue"
-            : ""
       }${editable ? " cursor-pointer" : ""}`}
-      onClick={!editing ? startEdit : undefined}
+      onClick={!editing ? handleStart : undefined}
       title={editable ? "اضغط للتعديل" : undefined}
     >
       <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
@@ -1049,7 +1140,74 @@ function StatTile({
           }}
           onClick={(e) => e.stopPropagation()}
           inputMode="numeric"
-          aria-label="عدد الحلقات"
+          aria-label={label}
+          className="w-full text-xl font-mono font-bold text-slate-900 bg-white border border-burnt rounded-lg px-1 py-0.5 focus:outline-none focus:ring-2 focus:ring-burnt/25"
+        />
+      ) : (
+        <p
+          className={`text-xl font-mono font-bold ${
+            accent === "burnt" ? "text-burntdeep" : accent === "sky" ? "text-skdeep" : "text-slate-900"
+          }`}
+        >
+          {value}
+        </p>
+      )}
+      {sublabel && <p className="text-xs font-mono text-slate-400 mt-0.5">{sublabel}</p>}
+      {editable && !editing && <p className="text-[10px] text-slate-400 mt-0.5">اضغط للتعديل</p>}
+    </div>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  accent,
+  editable,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  accent?: "burnt" | "sky";
+  editable?: boolean;
+  onCommit?: (v: string) => void;
+}) {
+  const { editing, draft, setDraft, inputRef, startEdit, commit, cancel } = useInlineNumberEdit(
+    value,
+    (digits) => onCommit?.(digits),
+  );
+  const handleStart = () => {
+    if (editable) startEdit();
+  };
+
+  return (
+    <div
+      className={`bg-card border border-sandline rounded-2xl px-4 py-3.5 shadow-tile hover:shadow-card transition-shadow ${
+        accent === "burnt"
+          ? "border-l-4 border-l-burnt"
+          : accent === "sky"
+            ? "border-l-4 border-l-skyblue"
+            : ""
+      }${editable ? " cursor-pointer" : ""}`}
+      onClick={!editing ? handleStart : undefined}
+      title={editable ? "اضغط للتعديل" : undefined}
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
+        {label}
+        {editable && <Pencil className="h-3 w-3 text-slate-400" />}
+      </p>
+      {editing ? (
+        <input
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ""))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            else if (e.key === "Escape") cancel();
+          }}
+          onClick={(e) => e.stopPropagation()}
+          inputMode="numeric"
+          aria-label={label}
           className="w-full text-3xl font-mono font-extrabold text-slate-900 bg-white border border-burnt rounded-lg px-1 py-0.5 focus:outline-none focus:ring-2 focus:ring-burnt/25"
         />
       ) : (
